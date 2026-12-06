@@ -54,8 +54,21 @@ class WorldsPanelTest {
         assertTrue(PanelTesting.ids(doc).containsAll(List.of("search", "world-filter", "worlds-list", "world-stats", "favorite", "capacity", "travel", "travel-spawn", "edit", "admin", "spawn")));
         assertEquals("farm", PanelTesting.find(doc, "worlds-list").get("selected").getAsString());
         assertTrue(doc.toString().contains("World farm"));
-        assertTrue(PanelTesting.find(doc, "travel").has("confirm"));
-        assertTrue(PanelTesting.find(doc, "travel-spawn").has("confirm"));
+        assertFalse(PanelTesting.find(doc, "travel").has("confirm"));
+        assertFalse(PanelTesting.find(doc, "travel-spawn").has("confirm"));
+    }
+
+    @Test void disabledFavoritesAndRefusedTravelRenderInTheSelector() throws Exception {
+        var locked = new WorldsPanel.Row("farm", "Farm", Material.GRASS_BLOCK, "", "normal", "default",
+                true, false, 5, 5, 0, 0, "", "selector-full", false, false, "", false);
+        var doc = PanelTesting.render(WorldsPanel.overview(context("en"),
+                overview(false, false, false, List.of(locked), "farm"), actions, false));
+        assertNull(PanelTesting.find(doc, "favorite"));
+        var tabs = PanelTesting.find(doc, "world-filter").getAsJsonArray("tabs").toString();
+        assertFalse(tabs.contains("favorites"));
+        assertTrue(tabs.contains("hub"));
+        for (String id : List.of("travel", "travel-spawn"))
+            assertTrue(PanelTesting.find(doc, id).get("disabled").getAsBoolean());
     }
 
     @Test void givenEmptyFavoritesWithoutAdmin_whenRendered_thenEmptyStateAndNoAdminControls() throws Exception {

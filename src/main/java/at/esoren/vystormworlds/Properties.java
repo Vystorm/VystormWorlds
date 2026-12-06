@@ -23,7 +23,8 @@ final class Properties {
             case "weather-lock" -> WorldSettings.WEATHER_LOCKS;
             case "price-mode" -> WorldSettings.PRICE_MODES;
             case "pvp", "monsters", "animals", "hunger", "fly", "keep-spawn-loaded", "autoload", "hidden", "permission", "remember-position" -> List.of("true", "false");
-            case "respawn-world", "nether", "end" -> List.of("none");
+            case "respawn-world" -> List.of("none");
+            case "nether", "end" -> List.of("none", "auto");
             case "reset" -> List.of("off", "daily 04:00", "weekly mon 04:00", "every 3 days 04:00");
             case "reset-seed" -> List.of("same", "random");
             case "border" -> List.of("off", "1000", "2000", "5000");
@@ -80,9 +81,14 @@ final class Properties {
                 w.respawnWorld = value;
             }
             case "nether", "end" -> {
-                if (none) { if (key.equals("nether")) w.nether = ""; else w.end = ""; return null; }
+                if (none || lower.equals("auto") && !worldExists.test(value)) {
+                    boolean disabled = none && !lower.isEmpty();
+                    if (key.equals("nether")) { w.nether = ""; w.netherDisabled = disabled; }
+                    else { w.end = ""; w.endDisabled = disabled; }
+                    return null;
+                }
                 if (value.equalsIgnoreCase(w.name) || !worldExists.test(value)) return "unknown-world";
-                if (key.equals("nether")) w.nether = value; else w.end = value;
+                if (key.equals("nether")) { w.nether = value; w.netherDisabled = false; } else { w.end = value; w.endDisabled = false; }
             }
             case "price" -> {
                 try {
@@ -100,7 +106,7 @@ final class Properties {
                 } catch (NumberFormatException bad) { return "bad-value"; }
             }
             case "group" -> { if (!WorldSettings.validGroup(lower)) return "bad-group"; w.group = lower; }
-            case "reset" -> { ResetSchedule s = ResetSchedule.parse(value); if (s == null) return "bad-reset"; if (w.serverWorld && s.kind() != ResetSchedule.Kind.OFF) return "server-world"; w.reset = s.text(); }
+            case "reset" -> { ResetSchedule s = ResetSchedule.parse(value); if (s == null) return "bad-reset"; if (w.customHeight() && s.kind() != ResetSchedule.Kind.OFF && !s.text().equals(w.reset) && !w.resetMaintenance) return "reset-maintenance"; if (w.serverWorld && s.kind() != ResetSchedule.Kind.OFF) return "server-world"; w.reset = s.text(); }
             case "reset-seed" -> { if (!lower.equals("same") && !lower.equals("random")) return "bad-value"; w.resetSeed = lower; }
             case "border" -> {
                 if (none) { w.border = 0; return null; }
@@ -153,8 +159,8 @@ final class Properties {
             case "price-mode" -> w.priceMode;
             case "player-limit" -> Integer.toString(w.playerLimit);
             case "group" -> w.group;
-            case "nether" -> w.nether.isEmpty() ? "none" : w.nether;
-            case "end" -> w.end.isEmpty() ? "none" : w.end;
+            case "nether" -> w.netherDisabled ? "off" : w.nether.isEmpty() ? "none" : w.nether;
+            case "end" -> w.endDisabled ? "off" : w.end.isEmpty() ? "none" : w.end;
             case "remember-position" -> Boolean.toString(w.rememberPosition);
             case "reset" -> w.reset;
             case "reset-seed" -> w.resetSeed;

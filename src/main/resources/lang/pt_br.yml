@@ -63,10 +63,10 @@ value-lore: |-
 cycle-lore: |-
   <gray>Agora: <white>{value}
   <yellow>Botão esquerdo: próximo, botão direito: anterior
-help-player: <gold>Mundos</gold> <gray>/{label} - Seletor mundial{label} Tp WORLD | /{label} geração{label} geração de chegada
+help-player: <gold>Mundos</gold> <gray>/{label} - Seletor mundial{label} Tp WORLD | /{label} geração{label} geração de chegada | /{label} visit [NOME] | /{label} leave
 help-admin: '<gray>Administrador: {label} administrador lista informação WORLD criar importação carga WORLD descarregar WORLD
   apagar WORLD regen WORLD clone WORLD NEW conjunto WORLD PROPERTY VALUE edição WORLD link WORLD nether fim TARGET grupos
-  geradores recarregar'
+  geradores recarregar | /{label} template list|create|open|close'
 usage-info: <gray>{label} informações WORLD
 usage-create: <gray>{label} criam NAME [normal|nether|end|flat|void|amplified|large-biomes] [seed:SEED] [generator:Plugin:id]
   [biomes:Plugin:id] [structures:false] [with-nether] [with-end] [group:GROUP] [min-y:-128 height:512]
@@ -133,7 +133,7 @@ no-safe-spot: <red>Nenhum lugar seguro encontrado em {world} perto do alvo. Peç
 teleported: <green>Bem-vindo ao {world}
 evacuated: <yellow>{world} foi fechado, você foi transferido para o mundo principal.
 portal-unlinked: <red>Este mundo não tem nenhuma dimensão ligada para este portal.
-sent: <green>{player} está a caminho de {world}.
+sent: "<green>{player} chegou a {world}."
 group-switched: '<gray>Grupo de inventário: <yellow>{group}'
 group-failed: <red>Seu inventário não poderia ser mudado para o grupo deste mundo, então nada mudou. Por favor, diga a um
   administrador.
@@ -427,7 +427,7 @@ commands:
         name: unload
         aliases: []
         description: Descarregue um mundo
-        usage: WORLD
+        usage: "MUNDO [confirm]"
       delete:
         name: delete
         aliases: []
@@ -475,10 +475,12 @@ commands:
         name: template
         aliases: []
         description: "Gerenciar modelos reutilizáveis de mundos de visita"
+        usage: "list | create NOME flat|island SECONDS locked|kit | open NOME | close NOME"
       visit:
         name: visit
         aliases: []
         description: "Visitar um modelo ou listar os disponíveis"
+        usage: "[NOME]"
       leave:
         name: leave
         aliases: []
@@ -560,6 +562,9 @@ panel-option-every-visit: "A cada visita"
 panel-option-same: "Mesma semente"
 panel-option-random: "Semente aleatória"
 features:
+  groups-new-family: "Crie um grupo próprio para o novo mundo e suas dimensões."
+  entry-rules-allow-without-economy: "Permita mundos pagos enquanto a economia estiver indisponível."
+  reset-notify-success: "Avise os administradores após redefinições concluídas."
   management: "Criar, importar, carregar, descarregar, clonar, regenerar e apagar mundos"
   groups: "Inventários separados por grupo de mundos"
   selector: "Seletor de mundos e comandos de viagem para jogadores"
@@ -575,7 +580,7 @@ features:
   build-height: "Altura de construção própria para novos mundos"
   admin-menu: "Menu de admin, menu do mundo e diálogo de configurações"
   audit: "Uma linha por ação de admin em plugins/VystormWorlds/log (quem, quando, mundo, comando exato)"
-  tutorial: "Tutorial no menu principal do Core; precisa de reinício"
+  tutorial: "Mostre o tutorial no menu Core após recarregar."
   autoload: "Carregar ao iniciar os mundos marcados com autoload"
   adopt-loaded-worlds: "Adicionar mundos carregados que faltam em worlds.yml"
   arrival-title: "Título com o nome do mundo na chegada"
@@ -628,6 +633,9 @@ w-border-center-desc: "Centro da borda: o spawn ou X Z."
 w-border-event-desc: "Quando a borda encolhe para um evento e volta a crescer."
 panel-exact-price-desc: "Digitar um valor exato de entrada de qualquer tamanho."
 feature-names:
+  groups-new-family: "Grupo por nova família"
+  entry-rules-allow-without-economy: "Entrada sem economia"
+  reset-notify-success: "Avisos de redefinição"
   management: "Gestão de mundos"
   groups: "Grupos de mundos"
   selector: "Seletor de mundos"
@@ -784,3 +792,42 @@ badge-price: "Taxa de entrada"
 badge-limit: "Limite"
 badge-reset: "Reset"
 badge-height: "Altura própria"
+
+main-menu: "Menu principal"
+page-previous: "Página anterior"
+create-biomes: "Provedor de biomas (opcional, Plugin[:id])"
+send-failed: "Não foi possível teleportar {player} para {world}."
+unload-confirm: "Há {players} jogadores em {world}. Confirme com /{label} unload {world} confirm."
+panel-hub: "Central"
+usage-unload: "<gray>/{label} unload MUNDO [confirm]"
+clone-height: "Mundos com altura personalizada não podem ser clonados."
+height-companions: "Crie as dimensões associadas separadamente após reiniciar."
+save-retry: "Configuração ativa na memória. Falha ao salvar. Veja o console e reaplique antes de reiniciar. /worlds reload retry-save"
+group-first: "Seus itens separados ficam no grupo {group}. Volte a um mundo desse grupo para usá-los."
+visit-warning: "Retorno em {seconds} segundos."
+clone-reset: "Redefinição automática desligada. Para ativar: /worlds set {world} reset {schedule}"
+title-preference: "Títulos de chegada: {value}"
+border-location: "Centro: {x}, {z}. Redução por {minutes} min, restauração em {restore} min."
+try-spawn: "Sua última posição em {world} é insegura. Ir ao spawn?"
+economy-offline: "Entrada {price}. Economia indisponível."
+return-copy: "{world} reabriu. Voltar à posição anterior?"
+regen-failed: "Falha ao arquivar {world}. Confira o log antes de carregar."
+template-limit: "Os oito espaços estão ocupados. Remova com /worlds template retire NOME."
+template-in-use: "A receita mudou ou há visitas em andamento. Tente mais tarde."
+retire-template: "Remover receita {template}?"
+template-retired: "Receita {template} removida."
+reset-maintenance: "É preciso reiniciar após a redefinição. Defina reset.maintenance-window como true em worlds.yml e recarregue."
+restore-refused: "Restauração recusada. Confira nomes, metadados e console."
+restored-world: "{world} restaurado. Carregue com /worlds load {world}."
+backup-preview: "Todos os backups: {size}. Backups de exclusão de {world}: {names}"
+backup-pruned: "{count} backups removidos."
+backup-confirm: "Digite {world} para excluir os backups listados."
+backup-error: "Falha nos backups de {world}. Veja o console."
+portal-approved: "Use o portal novamente em um minuto para entrar em {world} pelo preço indicado."
+load-generator-detail: "Confira o gerador, o provedor de biomas e a configuração de inicialização."
+load-height-detail: "Verifique o suporte à altura e reinicie com o pacote de dimensão instalado."
+load-log-detail: "Veja a causa no log do servidor."
+group-preview: "Separação proposta: {parts}. Agora separados: {added}. Agora compartilhados: {removed}. As cópias são mantidas."
+backup-kept: "Backup ativado."
+backup-skipped: "Backup desativado. Nenhuma cópia será mantida."
+reset-alerts: "Alertas de redefinição: {value}"

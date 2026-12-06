@@ -60,8 +60,8 @@ toggle-off: "<red>Aus <gray>- Klick schaltet ein"
 value-lore: "<gray>Jetzt: <white>{value}\n<yellow>Klick zum Ändern"
 cycle-lore: "<gray>Jetzt: <white>{value}\n<yellow>Linksklick: weiter, Rechtsklick: zurück"
 
-help-player: "<gold>Welten</gold> <gray>/{label} - Weltauswahl | /{label} tp WELT | /{label} spawn | /{label} ankunft spawn|zuletzt"
-help-admin: "<gray>Admin: /{label} admin | list | info WELT | create | import | load WELT | unload WELT | delete WELT | regen WELT | clone WELT NEU | set WELT EIGENSCHAFT WERT | edit WELT | link WELT nether|end ZIEL | groups | generators | reload"
+help-player: "<gold>Welten</gold> <gray>/{label} - Weltauswahl | /{label} tp WELT | /{label} spawn | /{label} ankunft spawn|zuletzt | /{label} visit [NAME] | /{label} leave"
+help-admin: "<gray>Admin: /{label} admin | list | info WELT | create | import | load WELT | unload WELT [confirm] | delete WELT | regen WELT | clone WELT NEU | set WELT EIGENSCHAFT WERT | edit WELT | link WELT nether|end ZIEL | groups | generators | reload | /{label} template list|create|open|close"
 usage-info: "<gray>/{label} info WELT"
 usage-create: "<gray>/{label} create NAME [normal|nether|end|flat|void|amplified|large-biomes] [seed:SEED] [generator:Plugin:id] [biomes:Plugin:id] [structures:false] [with-nether] [with-end] [group:GRUPPE] [min-y:-128 height:512]"
 usage-world: "<gray>/{label} {sub} WELT"
@@ -120,7 +120,7 @@ no-safe-spot: "<red>In {world} gibt es beim Ziel keinen sicheren Platz. Bitte ei
 teleported: "<green>Willkommen in {world}"
 evacuated: "<yellow>{world} wurde geschlossen, du bist jetzt in der Hauptwelt."
 portal-unlinked: "<red>Diese Welt hat für dieses Portal keine verknüpfte Dimension."
-sent: "<green>{player} ist unterwegs nach {world}."
+sent: "<green>{player} ist in {world} angekommen."
 
 group-switched: "<gray>Inventargruppe: <yellow>{group}"
 group-failed: "<red>Dein Inventar konnte nicht zur Gruppe dieser Welt gewechselt werden, deshalb blieb alles, wie es war. Bitte sag einem Admin Bescheid."
@@ -400,7 +400,7 @@ commands:
         name: entladen
         aliases: []
         description: "Eine Welt entladen"
-        usage: "WELT"
+        usage: "WELT [confirm]"
       delete:
         name: löschen
         aliases: [loeschen]
@@ -448,10 +448,12 @@ commands:
         name: vorlage
         aliases: []
         description: "Wiederverwendbare Besuchswelt-Vorlagen verwalten"
+        usage: "list | create NAME flat|island SECONDS locked|kit | open NAME | close NAME"
       visit:
         name: besuchen
         aliases: []
         description: "Vorlagenwelt besuchen oder verfügbare Vorlagen anzeigen"
+        usage: "[NAME]"
       leave:
         name: verlassen
         aliases: []
@@ -535,6 +537,9 @@ panel-option-every-visit: "Bei jedem Besuch"
 panel-option-same: "Gleicher Seed"
 panel-option-random: "Zufälliger Seed"
 features:
+  groups-new-family: "Neue Welten und ihre Begleitdimensionen erhalten eine gemeinsame eigene Gruppe."
+  entry-rules-allow-without-economy: "Kostenpflichtige Welten bei ausgefallener Wirtschaft öffnen."
+  reset-notify-success: "Admins nach geplanten Resets informieren."
   management: "Welten erstellen, importieren, laden, entladen, klonen, neu erzeugen und löschen"
   groups: "Getrennte Inventare je Weltgruppe"
   selector: "Weltauswahl und Reisebefehle für Spieler"
@@ -550,7 +555,7 @@ features:
   build-height: "Eigene Bauhöhe für neue Welten"
   admin-menu: "Adminmenü, Weltmenü und Einstellungsdialog"
   audit: "Eine Zeile pro Admin-Aktion in plugins/VystormWorlds/log (wer, wann, Welt, genauer Befehl)"
-  tutorial: "Tutorial im Core-Hauptmenü; braucht einen Neustart"
+  tutorial: "Tutorial nach dem Neuladen im Core-Hauptmenü anzeigen."
   autoload: "Welten mit autoload beim Serverstart laden"
   adopt-loaded-worlds: "Geladene Welten aufnehmen, die in worlds.yml fehlen"
   arrival-title: "Titel mit dem Weltnamen bei der Ankunft"
@@ -603,6 +608,9 @@ w-border-center-desc: "Mitte der Grenze: der Spawn oder X Z."
 w-border-event-desc: "Wann die Grenze für ein Event schrumpft und wieder wächst."
 panel-exact-price-desc: "Einen genauen Eintritt beliebiger Höhe eintippen."
 feature-names:
+  groups-new-family: "Gruppe je neuer Weltfamilie"
+  entry-rules-allow-without-economy: "Zutritt ohne Wirtschaftssystem"
+  reset-notify-success: "Reset-Meldungen"
   management: "Weltverwaltung"
   groups: "Weltgruppen"
   selector: "Weltenwähler"
@@ -759,3 +767,42 @@ badge-price: "Eintrittspreis"
 badge-limit: "Limit"
 badge-reset: "Reset"
 badge-height: "Eigene Höhe"
+
+main-menu: "Hauptmenü"
+page-previous: "Vorherige Seite"
+create-biomes: "Biomanbieter (optional, Plugin[:id])"
+send-failed: "{player} konnte nicht nach {world} teleportiert werden."
+unload-confirm: "In {world} sind {players} Spieler. Bestätige mit /{label} unload {world} confirm."
+panel-hub: "Zentrale"
+usage-unload: "<gray>/{label} unload WELT [confirm]"
+clone-height: "Welten mit eigener Bauhöhe können nicht kopiert werden."
+height-companions: "Erstelle die Begleitdimensionen nach dem Neustart separat."
+save-retry: "Welteinstellungen sind im Speicher aktiv. Speichern fehlgeschlagen. Prüfe die Konsole und wende die Änderung vor dem Neustart erneut an. /worlds reload retry-save"
+group-first: "Deine getrennten Gegenstände bleiben in Gruppe {group}. Kehre dafür in eine Welt dieser Gruppe zurück."
+visit-warning: "Rückkehr in {seconds} Sekunden."
+clone-reset: "Automatischer Reset ist aus. Aktivieren: /worlds set {world} reset {schedule}"
+title-preference: "Ankunftstitel: {value}"
+border-location: "Grenzzentrum: {x}, {z}. Schrumpfung endet in {minutes} Min. Rückkehr in {restore} Min."
+try-spawn: "Deine letzte Position in {world} ist unsicher. Zum Spawn reisen?"
+economy-offline: "Eintritt {price}. Wirtschaftssystem nicht verfügbar."
+return-copy: "{world} ist wieder offen. Zur letzten Position zurückkehren?"
+regen-failed: "Gelände in {world} konnte nicht gesichert werden. Prüfe vor dem Laden das Serverlog."
+template-limit: "Alle acht Plätze sind belegt. Rezept entfernen: /worlds template retire NAME."
+template-in-use: "Das Rezept wurde geändert oder hat aktive Besuche. Versuche es später erneut."
+retire-template: "Rezept {template} entfernen?"
+template-retired: "Rezept {template} entfernt."
+reset-maintenance: "Diese Welt benötigt nach dem Reset einen Neustart. Setze reset.maintenance-window in worlds.yml auf true und lade neu."
+restore-refused: "Wiederherstellung abgelehnt. Prüfe Sicherungsnamen, Metadaten, Weltnamen und Konsole."
+restored-world: "{world} wiederhergestellt. Laden: /worlds load {world}."
+backup-preview: "Alle Sicherungen: {size}. Ausgewählte Löschsicherungen für {world}: {names}"
+backup-pruned: "{count} Löschsicherungen entfernt."
+backup-confirm: "Tippe {world}, um die angezeigten Sicherungen zu löschen."
+backup-error: "Sicherungspflege für {world} fehlgeschlagen. Prüfe die Konsole."
+portal-approved: "Nutze das Portal innerhalb einer Minute erneut, um {world} zum angezeigten Preis zu betreten."
+load-generator-detail: "Prüfe Generator, Biom-Anbieter und deren Startkonfiguration."
+load-height-detail: "Prüfe die Unterstützung der Bauhöhe und starte mit installiertem Dimensionspaket neu."
+load-log-detail: "Die Ursache steht im Serverlog."
+group-preview: "Vorgeschlagene Trennung: {parts}. Neu getrennt: {added}. Jetzt geteilt: {removed}. Sicherungen bleiben erhalten."
+backup-kept: "Sicherung aktiviert."
+backup-skipped: "Sicherung deaktiviert. Es bleibt keine Wiederherstellungskopie."
+reset-alerts: "Meldungen geplanter Resets: {value}"

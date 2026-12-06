@@ -22,6 +22,8 @@ management:
 default-group: default
 
 groups:
+  # Use a new world family’s name as its inventory group unless the admin specifies one.
+  new-family: false
   # Separate inventories per world group. false: everything is shared between all worlds (vanilla behaviour).
   enabled: true
   # What every group keeps for itself: inventory, ender-chest, experience, health, hunger, effects
@@ -76,6 +78,8 @@ world-rules:
   enabled: true
 
 entry-rules:
+  # Allow priced destinations while the economy provider is unavailable.
+  allow-without-economy: true
   # Entry rules (1.17.0): entry permission, entry price and player limit per world. false: everyone with
   # vystormworlds.use may enter every loaded world for free. Prices already paid and unlocks stay.
   enabled: true
@@ -101,6 +105,8 @@ border-events:
   hold-minutes: 10
 
 reset:
+  # Tell online admins when a scheduled reset succeeds.
+  notify-success: true
   # Scheduled world resets: set a schedule per world with /worlds set WORLD reset "daily 04:00" (also
   # "weekly mon 04:00", "every 3 days 04:00" or "off") and the seed with /worlds set WORLD reset-seed same|random.
   # Players in the world are warned 10 minutes and 1 minute before; then the world is regenerated like /worlds regen
@@ -138,7 +144,7 @@ rankings:
   enabled: true
 
 tutorial:
-  # Worlds tutorial in the Vystorm Core main menu (1.17.0). A change needs a server restart.
+  # Worlds tutorial in the Vystorm Core main menu (1.17.0). Reload applies this setting. Older Core builds may require a restart.
   enabled: true
 
 # Switched-off commands disappear from tab completion and help at once and answer "This feature is switched off on

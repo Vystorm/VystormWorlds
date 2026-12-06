@@ -18,15 +18,15 @@ import org.bukkit.entity.Player;
  */
 final class BorderEvents {
     /** A running event: the border grows back at {@code restoreAt}. */
-    record Running(long restoreAt) {}
+    record Running(long restoreAt, long shrinkEnds, double originalSize) {}
 
-    private final WorldsPlugin plugin;
+    private final FullMode plugin;
     private final Map<String, ZonedDateTime> next = new HashMap<>();
     private final Map<String, String> seen = new HashMap<>();
     private final Map<String, Integer> warned = new HashMap<>();
     private final Map<String, Running> running = new HashMap<>();
 
-    BorderEvents(WorldsPlugin plugin) { this.plugin = plugin; }
+    BorderEvents(FullMode plugin) { this.plugin = plugin; }
 
     /** Border size during an event: {@code percent} of the size, at least 16 blocks. */
     static double target(int size, int percent) { return Math.max(16, size * Math.clamp(percent, 1, 99) / 100.0); }
@@ -48,7 +48,12 @@ final class BorderEvents {
     /** Applies the configured border (not during an event); size 0 leaves the border alone. */
     void apply(World world, WorldSettings w) {
         // border.enabled false (1.17.0): the plugin leaves every world border as it is
-        if (w.border <= 0 || active(world.getName()) || !Features.on(plugin.getConfig(), Features.BORDER)) return;
+        if (w.border <= 0) {
+            Running event = running.remove(WorldRegistry.key(world.getName()));
+            if (event != null) world.getWorldBorder().setSize(event.originalSize());
+            return;
+        }
+        if (active(world.getName()) || !Features.on(plugin.owner().getConfig(), Features.BORDER)) return;
         double[] c = center(w.borderCenter, world.getSpawnLocation());
         if (c == null) return;
         WorldBorder border = world.getWorldBorder();
@@ -62,13 +67,13 @@ final class BorderEvents {
         for (Map.Entry<String, Running> entry : List.copyOf(running.entrySet()))
             if (millis >= entry.getValue().restoreAt()) restore(entry.getKey());
         // switched off: a running event still grows back above, but nothing new is scheduled
-        if (!Features.on(plugin.getConfig(), Features.BORDER_EVENTS) || !Features.on(plugin.getConfig(), Features.BORDER)) { next.clear(); seen.clear(); warned.clear(); return; }
+        if (!Features.on(plugin.owner().getConfig(), Features.BORDER_EVENTS) || !Features.on(plugin.owner().getConfig(), Features.BORDER)) { next.clear(); seen.clear(); warned.clear(); return; }
         Set<String> present = new HashSet<>();
         for (WorldSettings w : plugin.registry().all()) {
             String key = WorldRegistry.key(w.name);
             present.add(key);
             ResetSchedule schedule = ResetSchedule.parse(w.borderEvent);
-            if (schedule == null || schedule.kind() == ResetSchedule.Kind.OFF || w.border <= 0) { next.remove(key); continue; }
+            if (schedule == null || schedule.kind() == ResetSchedule.Kind.OFF || w.border <= 0) { next.remove(key); seen.remove(key); warned.remove(key); continue; }
             if (!schedule.text().equals(seen.get(key))) { seen.put(key, schedule.text()); next.put(key, schedule.next(now)); warned.remove(key); }
             ZonedDateTime due = next.get(key);
             if (due == null) continue;
@@ -76,7 +81,7 @@ final class BorderEvents {
             int stage = warned.getOrDefault(key, 0);
             if (seconds <= 300 && seconds > 60 && stage < 1) { warn(w, 5); warned.put(key, 1); }
             else if (seconds <= 60 && seconds > 0 && stage < 2) { warn(w, 1); warned.put(key, 2); }
-            if (seconds <= 0) {
+            if (!now.isBefore(due)) {
                 next.put(key, schedule.next(now.plusSeconds(1)));
                 warned.remove(key);
                 start(w);
@@ -84,11 +89,12 @@ final class BorderEvents {
         }
         next.keySet().retainAll(present);
         seen.keySet().retainAll(present);
+        warned.keySet().retainAll(present);
     }
 
-    private int percent() { return Math.clamp(plugin.getConfig().getInt("border-events.shrink-to-percent", 25), 1, 99); }
-    private int minutes() { return Math.clamp(plugin.getConfig().getInt("border-events.minutes", 10), 1, 240); }
-    private int hold() { return Math.clamp(plugin.getConfig().getInt("border-events.hold-minutes", 10), 0, 1440); }
+    private int percent() { return Math.clamp(plugin.owner().getConfig().getInt("border-events.shrink-to-percent", 25), 1, 99); }
+    private int minutes() { return Math.clamp(plugin.owner().getConfig().getInt("border-events.minutes", 10), 1, 240); }
+    private int hold() { return Math.clamp(plugin.owner().getConfig().getInt("border-events.hold-minutes", 10), 0, 1440); }
 
     private void warn(WorldSettings w, int minutes) {
         World world = WorldManager.loaded(w.name);
@@ -107,31 +113,43 @@ final class BorderEvents {
         double to = target(w.border, percent());
         int minutes = minutes();
         world.getWorldBorder().setSize(to, minutes * 60L);
-        running.put(key, new Running(System.currentTimeMillis() + (minutes + hold()) * 60_000L));
+        running.put(key, new Running(System.currentTimeMillis() + (minutes + hold()) * 60_000L, System.currentTimeMillis() + minutes * 60_000L, w.border));
         for (Player player : world.getPlayers()) {
-            plugin.lang().send(player, "border-shrinking", "world", w.name, "size", Math.round(to), "minutes", minutes);
+            onEntry(player);
             player.playSound(player.getLocation(), "minecraft:block.beacon.deactivate", 0.8f, 0.7f);
         }
-        plugin.getLogger().info("Border event in " + w.name + ": shrinking to " + Math.round(to) + " blocks over " + minutes + " minutes.");
+        plugin.owner().getLogger().info("Border event in " + w.name + ": shrinking to " + Math.round(to) + " blocks over " + minutes + " minutes.");
         return true;
     }
 
+    void onEntry(Player player) {
+        World world = player.getWorld();
+        Running event = running.get(WorldRegistry.key(world.getName()));
+        if (event == null) return;
+        Location centre = world.getWorldBorder().getCenter();
+        long minutes = Math.max(0, Math.ceilDiv(event.shrinkEnds() - System.currentTimeMillis(), 60_000L));
+        plugin.lang().send(player, "border-location", "x", centre.getBlockX(), "z", centre.getBlockZ(), "minutes", minutes,
+                "restore", Math.max(0, Math.ceilDiv(event.restoreAt() - System.currentTimeMillis(), 60_000L)));
+    }
+
     private void restore(String key) {
-        running.remove(key);
         WorldSettings w = plugin.registry().get(key);
-        World world = w == null ? null : WorldManager.loaded(w.name);
-        if (world == null || w.border <= 0) return;
-        world.getWorldBorder().setSize(w.border, 60L);
-        for (Player player : world.getPlayers()) plugin.lang().send(player, "border-restored", "world", w.name, "size", w.border);
+        if (w == null) { running.remove(key); return; }
+        World world = WorldManager.loaded(w.name);
+        if (world == null) return;
+        Running event = running.remove(key);
+        double size = w.border > 0 ? w.border : event.originalSize();
+        world.getWorldBorder().setSize(size, 60L);
+        for (Player player : world.getPlayers()) plugin.lang().send(player, "border-restored", "world", w.name, "size", Math.round(size));
     }
 
     /** Plugin stops: running events end, borders go back to their configured size at once. */
     void close() {
         for (String key : List.copyOf(running.keySet())) {
-            running.remove(key);
+            Running event = running.remove(key);
             WorldSettings w = plugin.registry().get(key);
             World world = w == null ? null : Bukkit.getWorld(w.name);
-            if (world != null && w.border > 0) world.getWorldBorder().setSize(w.border);
+            if (world != null) world.getWorldBorder().setSize(w.border > 0 ? w.border : event.originalSize());
         }
     }
 }

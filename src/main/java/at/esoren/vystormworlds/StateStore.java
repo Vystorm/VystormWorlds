@@ -37,6 +37,12 @@ final class StateStore {
     Path file(UUID player, String group) { return dir.resolve(player.toString()).resolve(group + ".yml"); }
 
     synchronized void save(UUID player, PlayerState state) throws IOException {
+        if (state.parts().size() < PlayerState.Part.values().length) {
+            Loaded previous = load(player, state.group());
+            if (previous.refused() != null) throw new IOException(previous.refused());
+            if (previous.setAside()) throw new IOException("Cannot merge inactive fields of the damaged " + state.group() + " snapshot");
+            if (previous.state() != null) state = state.retainInactive(previous.state());
+        }
         files.write(file(player, state.group()), serialize(state).getBytes(StandardCharsets.UTF_8));
     }
 

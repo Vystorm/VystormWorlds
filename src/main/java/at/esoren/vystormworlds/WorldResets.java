@@ -17,31 +17,31 @@ import org.bukkit.entity.Player;
  * kept. Checked every 20 seconds on the server thread.
  */
 final class WorldResets {
-    private final WorldsPlugin plugin;
+    private final FullMode plugin;
     private final Map<String, ZonedDateTime> next = new HashMap<>();
     private final Map<String, String> seen = new HashMap<>();
     private final Map<String, Integer> warned = new HashMap<>();
 
-    WorldResets(WorldsPlugin plugin) { this.plugin = plugin; }
+    WorldResets(FullMode plugin) { this.plugin = plugin; }
 
     void tick() {
         // switched off: forget the schedule state, so nothing that came due meanwhile runs when it is switched on again
-        if (!Features.on(plugin.getConfig(), Features.RESETS)) { next.clear(); seen.clear(); warned.clear(); return; }
+        if (!Features.on(plugin.owner().getConfig(), Features.RESETS)) { next.clear(); seen.clear(); warned.clear(); return; }
         ZonedDateTime now = ZonedDateTime.now();
         Set<String> present = new HashSet<>();
         for (WorldSettings w : plugin.registry().all()) {
             String key = WorldRegistry.key(w.name);
             present.add(key);
             ResetSchedule schedule = ResetSchedule.parse(w.reset);
-            if (schedule == null || schedule.kind() == ResetSchedule.Kind.OFF || w.serverWorld) { next.remove(key); continue; }
+            if (schedule == null || schedule.kind() == ResetSchedule.Kind.OFF || w.serverWorld) { next.remove(key); seen.remove(key); warned.remove(key); continue; }
             if (!schedule.text().equals(seen.get(key))) { seen.put(key, schedule.text()); next.put(key, schedule.next(now)); warned.remove(key); }
             ZonedDateTime due = next.get(key);
             if (due == null) continue;
             long seconds = java.time.Duration.between(now, due).getSeconds();
             int stage = warned.getOrDefault(key, 0);
-            if (seconds <= 600 && seconds > 60 && stage < 1) { warn(w.name, 10); warned.put(key, 1); }
+            if (seconds <= 600 && seconds > 60 && stage < 1) { warn(w.name, (int) Math.ceilDiv(seconds, 60L)); warned.put(key, 1); }
             else if (seconds <= 60 && seconds > 0 && stage < 2) { warn(w.name, 1); warned.put(key, 2); }
-            if (seconds <= 0) {
+            if (!now.isBefore(due)) {
                 next.put(key, schedule.next(now.plusSeconds(1)));
                 warned.remove(key);
                 reset(w);
@@ -49,13 +49,23 @@ final class WorldResets {
         }
         next.keySet().retainAll(present);
         seen.keySet().retainAll(present);
+        warned.keySet().retainAll(present);
     }
 
     /** When the next automatic reset of a world runs, or null. */
     ZonedDateTime nextReset(String name) {
         WorldSettings w = plugin.registry().get(name);
         ResetSchedule schedule = w == null ? null : ResetSchedule.parse(w.reset);
-        return schedule == null ? null : schedule.next(ZonedDateTime.now());
+        return schedule != null && schedule.text().equals(seen.get(WorldRegistry.key(name))) && Features.on(plugin.owner().getConfig(), Features.RESETS)
+                ? next.get(WorldRegistry.key(name)) : null;
+    }
+
+    void onEntry(Player player) {
+        String name = player.getWorld().getName();
+        ZonedDateTime due = nextReset(name);
+        if (due == null) return;
+        long seconds = java.time.Duration.between(ZonedDateTime.now(), due).getSeconds();
+        if (seconds > 0 && seconds <= 600) plugin.lang().send(player, "reset-warning", "world", name, "minutes", Math.ceilDiv(seconds, 60L));
     }
 
     private void warn(String name, int minutes) {
@@ -64,15 +74,37 @@ final class WorldResets {
         for (Player player : world.getPlayers()) plugin.lang().send(player, "reset-warning", "world", name, "minutes", minutes);
     }
 
+    void alerts(Player player, String value) {
+        var key = new org.bukkit.NamespacedKey(plugin.owner(), "reset_alerts");
+        if (value.equals("all")) player.getPersistentDataContainer().remove(key);
+        else player.getPersistentDataContainer().set(key, org.bukkit.persistence.PersistentDataType.STRING, value);
+    }
+
+    private boolean subscribed(Player player, boolean success) {
+        if (!player.hasPermission("vystormworlds.admin")) return false;
+        String setting = player.getPersistentDataContainer().get(new org.bukkit.NamespacedKey(plugin.owner(), "reset_alerts"), org.bukkit.persistence.PersistentDataType.STRING);
+        return !"off".equals(setting) && !(success && "failures".equals(setting));
+    }
+
     private void reset(WorldSettings w) {
         Long seed = "random".equals(w.resetSeed) ? java.util.concurrent.ThreadLocalRandom.current().nextLong() : null;
-        plugin.getLogger().info("Scheduled reset of " + w.name + " starting.");
-        plugin.manager().regenerate(w.name, seed, problem -> {
-            if (problem == null) {
-                plugin.getLogger().info("Scheduled reset of " + w.name + " finished.");
-                for (Player player : Bukkit.getOnlinePlayers()) if (player.hasPermission("vystormworlds.admin")) plugin.lang().send(player, "reset-done", "world", w.name);
-                pruneBackups(plugin.getDataFolder().toPath().resolve("backups"), w.name, Math.clamp(plugin.getConfig().getInt("reset.keep-backups", 3), 0, 100));
-            } else plugin.getLogger().warning("Scheduled reset of " + w.name + " failed: " + problem);
+        plugin.owner().getLogger().info("Scheduled reset of " + w.name + " starting.");
+        boolean retainBackup = plugin.owner().getConfig().getBoolean("delete.backup", true);
+        plugin.manager().regenerate(w.name, seed, true, problem -> {
+            if (problem == null || "regenerated-restart".equals(problem)) {
+                plugin.owner().getLogger().info("Scheduled reset of " + w.name + " finished.");
+                for (Player player : Bukkit.getOnlinePlayers()) if (subscribed(player, problem == null) && (problem != null || plugin.owner().getConfig().getBoolean("reset.notify-success", true))) plugin.lang().send(player, problem == null ? "reset-done" : problem, "world", w.name);
+                if (!retainBackup) return;
+                int keep = Math.clamp(plugin.owner().getConfig().getInt("reset.keep-backups", 3), 0, 100);
+                Path backups = plugin.owner().getDataFolder().toPath().resolve("backups");
+                plugin.tasks().async(() -> {
+                    try { prune(backups, w.name + "-scheduled-", keep); }
+                    catch (IOException failure) { plugin.owner().getLogger().log(java.util.logging.Level.WARNING, "Scheduled backup cleanup failed for " + w.name, failure); }
+                });
+            } else {
+                plugin.owner().getLogger().warning("Scheduled reset of " + w.name + " failed: " + problem);
+                for (Player player : Bukkit.getOnlinePlayers()) if (subscribed(player, false)) plugin.lang().send(player, problem, "world", w.name);
+            }
         });
     }
 
@@ -99,7 +131,7 @@ final class WorldResets {
         } catch (IOException failure) { return new Backups(0, 0, 0); }
         for (Path folder : mine) {
             String name = folder.getFileName().toString();
-            if (name.startsWith(world + "-regenerated-")) regenerated++;
+            if (name.startsWith(world + "-regenerated-") || name.startsWith(world + "-scheduled-")) regenerated++;
             else if (name.startsWith(world + "-deleted-")) deleted++;
             else continue;
             try (Stream<Path> files = Files.walk(folder)) {
@@ -111,18 +143,41 @@ final class WorldResets {
         return new Backups(regenerated, deleted, bytes);
     }
 
+    record Retention(long bytes, List<Path> selected) {}
+
+    static Retention deletionPreview(Path backups, String name, int keep) throws IOException {
+        if (!WorldSettings.validName(name) || keep < 0) throw new IllegalArgumentException("Invalid retention request");
+        if (Files.notExists(backups)) return new Retention(0, List.of());
+        long bytes = 0;
+        try (Stream<Path> files = Files.walk(backups)) {
+            for (var it = files.iterator(); it.hasNext();) {
+                Path file = it.next();
+                if (Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) bytes += Files.size(file);
+            }
+        }
+        try (Stream<Path> dirs = Files.list(backups)) {
+            var pattern = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(name + "-deleted-") + "[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}-[0-9]{4}");
+            return new Retention(bytes, dirs.filter(p -> Files.isDirectory(p, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    .filter(p -> pattern.matcher(p.getFileName().toString()).matches()).sorted(Comparator.reverseOrder()).skip(keep).toList());
+        }
+    }
+
     /** Deletes all but the newest {@code keep} "regenerated" backups of a world (folder names sort by time). */
-    static int pruneBackups(Path backups, String world, int keep) {
+    static int pruneBackups(Path backups, String world, int keep) throws IOException {
+        return prune(backups, world + "-regenerated-", keep);
+    }
+
+    static int prune(Path backups, String prefix, int keep) throws IOException {
         if (!Files.isDirectory(backups)) return 0;
-        String prefix = world + "-regenerated-";
         List<Path> mine = new ArrayList<>();
         try (Stream<Path> list = Files.list(backups)) {
-            list.filter(Files::isDirectory).filter(p -> p.getFileName().toString().startsWith(prefix)).forEach(mine::add);
-        } catch (IOException failure) { return 0; }
+            list.filter(Files::isDirectory).filter(p -> p.getFileName().toString().matches(java.util.regex.Pattern.quote(prefix) + "[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}-[0-9]{4}")).forEach(mine::add);
+        }
         mine.sort(Comparator.comparing((Path p) -> p.getFileName().toString()).reversed());
         int removed = 0;
         for (Path old : mine.subList(Math.min(keep, mine.size()), mine.size())) {
-            try { WorldPaths.deleteTree(old); removed++; } catch (IOException ignored) { /* try again next reset */ }
+            WorldPaths.deleteTree(old);
+            removed++;
         }
         return removed;
     }

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class WorldPanelMenusTest {
-    private final WorldsPlugin plugin = mock(WorldsPlugin.class);
+    private final FullMode plugin = TestCore.worlds();
     private final Menus menus = mock(Menus.class);
     private final Actions actions = mock(Actions.class);
     private final WorldFavorites favorites = mock(WorldFavorites.class);
@@ -26,18 +26,18 @@ class WorldPanelMenusTest {
     private WorldPanelMenus bridge;
 
     @BeforeEach void setup() {
-        when(plugin.isEnabled()).thenReturn(true);
+        when(plugin.owner().isEnabled()).thenReturn(true);
         when(plugin.lang()).thenReturn(mock(Lang.class));
         when(plugin.lang().ref(anyString())).thenAnswer(call -> call.getArgument(0));
         when(plugin.registry()).thenReturn(registry);
-        when(plugin.getLogger()).thenReturn(Logger.getLogger("WorldPanelMenusTest"));
+        when(plugin.owner().getLogger()).thenReturn(Logger.getLogger("WorldPanelMenusTest"));
         when(menus.actions()).thenReturn(actions);
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         when(player.isOnline()).thenReturn(true);
         when(player.hasPermission(anyString())).thenReturn(true);
         when(plugin.core()).thenReturn(TestCore.api());
         try (var factory = mockStatic(Panels.class)) {
-            factory.when(() -> Panels.of(plugin)).thenReturn(panels);
+            factory.when(() -> Panels.of(plugin.owner())).thenReturn(panels);
             bridge = new WorldPanelMenus(plugin, menus, favorites);
         }
     }
@@ -71,6 +71,14 @@ class WorldPanelMenusTest {
         assertFalse(bridge.openSelector(player, 0, false));
     }
 
+    @Test void selectorHubOpensCoreMenuForAnOrdinaryPlayer() {
+        when(player.hasPermission("vystormworlds.admin")).thenReturn(false);
+        doCallRealMethod().when(menus).hub(player);
+        bridge.go(player, "hub", "");
+        verify(menus).hub(player);
+        verify(player).performCommand("vmenu");
+    }
+
     @Test void givenPartialRegistrationFailure_whenRegistering_thenRegistrationsAreRemoved() {
         doThrow(new IllegalStateException("panel failure")).when(panels).register(eq("world-settings"), any());
         assertThrows(IllegalStateException.class, bridge::register);
@@ -92,7 +100,7 @@ class WorldPanelMenusTest {
         when(registry.get("farm")).thenReturn(new WorldSettings("farm"));
         org.bukkit.configuration.file.YamlConfiguration config = new org.bukkit.configuration.file.YamlConfiguration();
         config.set(Features.BORDER, false);
-        when(plugin.getConfig()).thenReturn(config);
+        when(plugin.owner().getConfig()).thenReturn(config);
         when(plugin.lang().plain(player, Features.labelKey(Features.BORDER))).thenReturn("World border");
         bridge.go(player, "border-start", "farm");
         verify(plugin.lang()).send(player, Features.NEEDS, "switch", "border.enabled", "name", "World border");
@@ -146,7 +154,7 @@ class WorldPanelMenusTest {
         when(player.hasPermission("vystormworlds.admin")).thenReturn(false);
         assertFalse(spec.access().test(player));
         when(player.hasPermission("vystormworlds.admin")).thenReturn(true);
-        when(plugin.isEnabled()).thenReturn(false);
+        when(plugin.owner().isEnabled()).thenReturn(false);
         assertFalse(spec.access().test(player));
     }
 

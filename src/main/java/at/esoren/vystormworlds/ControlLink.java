@@ -18,23 +18,23 @@ final class ControlLink {
 
     private ControlLink() {}
 
-    static Plugin control(WorldsPlugin plugin) {
-        Plugin control = plugin.getServer().getPluginManager().getPlugin(PLUGIN);
+    static Plugin control(FullMode plugin) {
+        Plugin control = plugin.owner().getServer().getPluginManager().getPlugin(PLUGIN);
         return control != null && control.isEnabled() ? control : null;
     }
 
-    static boolean available(WorldsPlugin plugin) {
+    static boolean available(FullMode plugin) {
         try { return control(plugin) != null; } catch (RuntimeException none) { return false; }
     }
 
     /** Opens Control's game rules of {@code world}; false when Control is missing or its panel did not open. */
-    static boolean open(WorldsPlugin plugin, Player player, String world) {
+    static boolean open(FullMode plugin, Player player, String world) {
         Plugin control = control(plugin);
         if (control == null) return false;
         try {
             return plugin.core().gui().panels().of(control).open(player, PANEL, world) != PanelOpenResult.NONE;
         } catch (RuntimeException failure) {
-            plugin.getLogger().fine("Vystorm Control's " + ID + " did not open: " + failure);
+            plugin.owner().getLogger().fine("Vystorm Control's " + ID + " did not open: " + failure);
             return false;
         }
     }

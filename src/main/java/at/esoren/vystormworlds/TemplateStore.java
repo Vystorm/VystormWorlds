@@ -29,6 +29,14 @@ final class TemplateStore {
     void put(WorldTemplate template)throws IOException{
         Map<String,WorldTemplate> next=new LinkedHashMap<>(templates);next.put(template.id(),template);
         if(next.size()>8)throw new IllegalArgumentException("limit");
+        persist(next);
+    }
+    void remove(String id) throws IOException {
+        Map<String, WorldTemplate> next = new LinkedHashMap<>(templates);
+        next.remove(id);
+        persist(next);
+    }
+    private void persist(Map<String, WorldTemplate> next) throws IOException {
         YamlConfiguration yaml=new YamlConfiguration();yaml.set("schema",1);yaml.createSection("templates");
         for(WorldTemplate value:next.values()){
             String p="templates."+value.id()+".";yaml.set(p+"terrain",value.terrain());yaml.set(p+"seconds",value.seconds());

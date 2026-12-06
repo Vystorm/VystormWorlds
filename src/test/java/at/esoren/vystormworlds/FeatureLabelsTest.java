@@ -49,14 +49,14 @@ class FeatureLabelsTest {
 
     @Test void givenTheRealDeclaration_whenCoreRecordsIt_thenEverySwitchCoreListsGetsANamedLabelAndDescription() {
         RecordingConfigEditor core = new RecordingConfigEditor();
-        WorldsPlugin.describeSwitches(core, mock(Plugin.class), RecordingConfigEditor.lang("vystormworlds"));
+        FullMode.describeSwitches(core, mock(Plugin.class), RecordingConfigEditor.lang("vystormworlds"));
         core.assertEverySwitchNamed(new File("src/main/resources/config.yml"), new File("src/main/resources/lang"));
     }
 
     @Test void givenThePlugin_whenItStarts_thenCoreChecksItsSpigotPageForUpdatesLikeTheOtherPlugins() {
         Vystorm.vystorm_core.API core = mock(Vystorm.vystorm_core.API.class, RETURNS_DEEP_STUBS);
         Plugin plugin = mock(Plugin.class);
-        WorldsPlugin.registerUpdateCheck(plugin, core);
+        FullMode.registerUpdateCheck(plugin, core);
         verify(core.admin().updates()).spigot(plugin, 140132);
     }
 }

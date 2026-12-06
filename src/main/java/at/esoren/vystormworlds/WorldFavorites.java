@@ -11,9 +11,16 @@ import org.bukkit.persistence.PersistentDataType;
 
 /** Personal selector bookmarks, stored with the player just like remembered arrival positions. */
 final class WorldFavorites {
-    private final NamespacedKey key;
+    private final NamespacedKey key, filter;
 
-    WorldFavorites(WorldsPlugin plugin) { key = new NamespacedKey(plugin, "world_favorites"); }
+    WorldFavorites(FullMode plugin) { key = new NamespacedKey(plugin.owner(), "world_favorites"); filter = new NamespacedKey(plugin.owner(), "favorites_only"); }
+
+    boolean filtered(Player player) { return player.getPersistentDataContainer().has(filter, PersistentDataType.BYTE); }
+
+    void filtered(Player player, boolean value) {
+        if (value) player.getPersistentDataContainer().set(filter, PersistentDataType.BYTE, (byte) 1);
+        else player.getPersistentDataContainer().remove(filter);
+    }
 
     Set<String> read(Player player) {
         Set<String> names = new TreeSet<>();

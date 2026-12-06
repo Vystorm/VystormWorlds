@@ -20,11 +20,11 @@ import org.bukkit.entity.Player;
  * and the audit line are the command's. Server thread. No Core types newer than the plugin's minimum.
  */
 final class WorldMenu {
-    private final WorldsPlugin plugin;
+    private final FullMode plugin;
 
-    WorldMenu(WorldsPlugin plugin) { this.plugin = plugin; }
+    WorldMenu(FullMode plugin) { this.plugin = plugin; }
 
-    WorldsPlugin plugin() { return plugin; }
+    FullMode plugin() { return plugin; }
 
     private String text(Player player, String key, Object... args) { return plugin.lang().plain(player, key, args); }
 
@@ -32,12 +32,12 @@ final class WorldMenu {
 
     /** Null when the player may use the entry now, else the refusal as a panel result. */
     Result refuse(Player player, String entry) {
-        if (!plugin.isEnabled() || !player.isOnline()) return Result.error("");
-        String reason = MenuAccess.refusal(entry, player::hasPermission, plugin.getConfig());
+        if (!plugin.owner().isEnabled() || !player.isOnline()) return Result.error("");
+        String reason = MenuAccess.refusal(entry, player::hasPermission, plugin.owner().getConfig());
         return reason == null ? null : error(player, reason);
     }
 
-    boolean may(Player player, String entry) { return plugin.isEnabled() && MenuAccess.allowed(entry, player::hasPermission, plugin.getConfig()); }
+    boolean may(Player player, String entry) { return plugin.owner().isEnabled() && MenuAccess.allowed(entry, player::hasPermission, plugin.owner().getConfig()); }
 
     /** The world's current entry, or null (the caller answers with {@code world-changed}). */
     WorldSettings world(String name) { return name == null || name.isBlank() ? null : plugin.registry().get(name); }
@@ -69,7 +69,7 @@ final class WorldMenu {
         if (refused != null) return refused;
         WorldSettings w = world(name);
         if (w == null) return gone(player, name);
-        PendingChanges.Problem problem = PendingChanges.check(w, pending, key, value, plugin.getConfig(), worldExists());
+        PendingChanges.Problem problem = PendingChanges.check(w, pending, key, value, plugin.owner().getConfig(), worldExists());
         if (problem != null) return error(player, problem.error(), "key", text(player, label(key)), "value", value, "world", value);
         Map<String, String> next = PendingChanges.put(w, pending, key, value, worldExists());
         pending.clear();
@@ -140,7 +140,7 @@ final class WorldMenu {
         World loaded = WorldManager.loaded(name);
         String problem = DangerZone.refused(DangerZone.Kind.UNLOAD, loaded != null, w.serverWorld || loaded != null && WorldManager.serverWorld(loaded), plugin.manager().busy(name));
         if (problem != null) return error(player, problem, "world", name);
-        command(player, "unload", name);
+        command(player, "unload", name, "confirm");
         return ran(player, "/worlds unload " + name);
     }
 
@@ -163,13 +163,11 @@ final class WorldMenu {
         if (refused != null) return refused;
         if (world(name) == null) return gone(player, name);
         if (WorldManager.loaded(name) == null) return error(player, "not-loaded", "world", name);
-        int sent = 0;
         for (String target : targets) {
             if (target == null || target.isBlank()) continue;
             command(player, "tp", name, target.strip());
-            sent++;
         }
-        return Result.ok(text(player, "page-sent", "count", sent, "world", name));
+        return Result.ok();
     }
 
     // ------------------------------------------------------------------ spawn and border centre
@@ -193,8 +191,8 @@ final class WorldMenu {
         World loaded = WorldManager.loaded(name);
         if (loaded == null || at == null || !loaded.equals(at.getWorld())) return error(player, "stand-in-world", "world", name);
         w.spawn = new WorldSettings.Spawn(at.getX(), at.getY(), at.getZ(), at.getYaw(), at.getPitch());
+        if (!plugin.menus().actions().changed(w)) return error(player, "save-retry");
         plugin.audit(player, w.name, String.format(Locale.ROOT, "/worlds setspawn (picked %d %d %d)", at.getBlockX(), at.getBlockY(), at.getBlockZ()));
-        plugin.menus().actions().changed(w, false);
         String done = text(player, "spawn-set", "world", w.name, "x", at.getBlockX(), "y", at.getBlockY(), "z", at.getBlockZ());
         return Result.ok(done);
     }
@@ -208,8 +206,8 @@ final class WorldMenu {
         if (refused != null) return refused;
         WorldSettings w = world(name);
         if (w == null) return gone(player, name);
-        if (!Features.on(plugin.getConfig(), Features.BORDER_EVENTS)) return error(player, Features.OFF);
-        if (!Features.on(plugin.getConfig(), Features.BORDER))
+        if (!Features.on(plugin.owner().getConfig(), Features.BORDER_EVENTS)) return error(player, Features.OFF);
+        if (!Features.on(plugin.owner().getConfig(), Features.BORDER))
             return error(player, Features.NEEDS, "switch", Features.BORDER, "name", text(player, Features.labelKey(Features.BORDER)));
         if (!plugin.borders().start(w)) return error(player, "border-no-size", "world", name);
         plugin.audit(player, name, "border event started");
@@ -266,6 +264,7 @@ final class WorldMenu {
 
     boolean needsCloneConfirm(String name) {
         WorldSettings w = world(name);
+        if (w != null && w.customHeight()) return false;
         World loaded = WorldManager.loaded(name);
         WorldManager.CloneMode mode = WorldManager.cloneMode(loaded != null, loaded != null && WorldManager.serverWorld(loaded), w);
         return DangerZone.cloneNeedsConfirm(mode, loaded == null ? 0 : loaded.getPlayers().size());
@@ -275,7 +274,7 @@ final class WorldMenu {
 
     /** Checks the "New world" form; ok carries no message. */
     NewWorldForm.Check check(NewWorldForm form) {
-        return form.check(plugin.defaultGroup(), Features.on(plugin.getConfig(), Features.BUILD_HEIGHT), plugin.manager()::checkNewName);
+        return form.check(plugin.newGroup(form.name()), Features.on(plugin.owner().getConfig(), Features.BUILD_HEIGHT), plugin.manager()::checkNewName);
     }
 
     Result create(Player player, NewWorldForm form) {

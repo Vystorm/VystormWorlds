@@ -60,8 +60,8 @@ toggle-off: "<red>Off <gray>- click to switch on"
 value-lore: "<gray>Now: <white>{value}\n<yellow>Click to change"
 cycle-lore: "<gray>Now: <white>{value}\n<yellow>Left-click: next, right-click: previous"
 
-help-player: "<gold>Worlds</gold> <gray>/{label} - world selector | /{label} tp WORLD | /{label} spawn | /{label} arrival spawn|last"
-help-admin: "<gray>Admin: /{label} admin | list | info WORLD | create | import | load WORLD | unload WORLD | delete WORLD | regen WORLD | clone WORLD NEW | set WORLD PROPERTY VALUE | edit WORLD | link WORLD nether|end TARGET | groups | generators | reload"
+help-player: "<gold>Worlds</gold> <gray>/{label} - world selector | /{label} tp WORLD | /{label} spawn | /{label} arrival spawn|last | /{label} visit [NAME] | /{label} leave"
+help-admin: "<gray>Admin: /{label} admin | list | info WORLD | create | import | load WORLD | unload WORLD [confirm] | delete WORLD | regen WORLD | clone WORLD NEW | set WORLD PROPERTY VALUE | edit WORLD | link WORLD nether|end TARGET | groups | generators | reload | /{label} template list|create|open|close"
 usage-info: "<gray>/{label} info WORLD"
 usage-create: "<gray>/{label} create NAME [normal|nether|end|flat|void|amplified|large-biomes] [seed:SEED] [generator:Plugin:id] [biomes:Plugin:id] [structures:false] [with-nether] [with-end] [group:GROUP] [min-y:-128 height:512]"
 usage-world: "<gray>/{label} {sub} WORLD"
@@ -120,7 +120,7 @@ no-safe-spot: "<red>No safe spot found in {world} near the target. Ask an admin 
 teleported: "<green>Welcome to {world}"
 evacuated: "<yellow>{world} was closed, you were moved to the main world."
 portal-unlinked: "<red>This world has no linked dimension for this portal."
-sent: "<green>{player} is on the way to {world}."
+sent: "<green>{player} arrived in {world}."
 
 group-switched: "<gray>Inventory group: <yellow>{group}"
 group-failed: "<red>Your inventory could not be switched to this world's group, so nothing was changed. Please tell an admin."
@@ -400,7 +400,7 @@ commands:
         name: unload
         aliases: []
         description: "Unload a world"
-        usage: "WORLD"
+        usage: "WORLD [confirm]"
       delete:
         name: delete
         aliases: []
@@ -448,10 +448,12 @@ commands:
         name: template
         aliases: []
         description: "Manage reusable visit-world templates"
+        usage: "list | create NAME flat|island SECONDS locked|kit | open NAME | close NAME"
       visit:
         name: visit
         aliases: []
         description: "Visit a template world or list available templates"
+        usage: "[NAME]"
       leave:
         name: leave
         aliases: []
@@ -535,6 +537,9 @@ panel-option-every-visit: "Every visit"
 panel-option-same: "Same seed"
 panel-option-random: "Random seed"
 features:
+  groups-new-family: "Give each new world and its companions a shared group of their own."
+  entry-rules-allow-without-economy: "Allow priced worlds to be visited while the economy is offline."
+  reset-notify-success: "Notify admins after successful scheduled resets."
   management: "Create, import, load, unload, clone, regenerate and delete worlds"
   groups: "Separate inventories per world group"
   selector: "World selector and travel commands for players"
@@ -550,7 +555,7 @@ features:
   build-height: "Custom build height for new worlds"
   admin-menu: "Admin menu, world menu and settings dialog"
   audit: "One line per admin action in plugins/VystormWorlds/log (who, when, world, exact command)"
-  tutorial: "Tutorial in the Core main menu; needs a restart"
+  tutorial: "Show the tutorial in the Core main menu after reload."
   autoload: "Load worlds marked autoload when the server starts"
   adopt-loaded-worlds: "Add loaded worlds that are missing in worlds.yml"
   arrival-title: "Title with the world's name on arrival"
@@ -603,6 +608,9 @@ w-border-center-desc: "Centre of the border: the spawn or X Z."
 w-border-event-desc: "When the border shrinks for an event and grows back."
 panel-exact-price-desc: "Type an exact fee of any size."
 feature-names:
+  groups-new-family: "One group per new family"
+  entry-rules-allow-without-economy: "Entry without economy"
+  reset-notify-success: "Reset notifications"
   management: "World management"
   groups: "World groups"
   selector: "World selector"
@@ -759,3 +767,42 @@ badge-price: "Entry fee"
 badge-limit: "Limit"
 badge-reset: "Reset"
 badge-height: "Custom height"
+
+main-menu: "Main menu"
+page-previous: "Previous page"
+create-biomes: "Biome provider (optional, Plugin[:id])"
+send-failed: "Could not move {player} to {world}."
+unload-confirm: "{world} has {players} player(s). Confirm with /{label} unload {world} confirm."
+panel-hub: "Hub"
+usage-unload: "<gray>/{label} unload WORLD [confirm]"
+clone-height: "Custom-height worlds cannot be cloned."
+height-companions: "Create companion dimensions separately after the restart."
+save-retry: "World settings are active in memory. Saving failed. Check the console and apply the change again before restarting. /worlds reload retry-save"
+group-first: "Your separated belongings stay in group {group}. Return to a world in that group to use them."
+visit-warning: "Returning in {seconds} seconds."
+clone-reset: "Automatic reset is off. To opt in: /worlds set {world} reset {schedule}"
+title-preference: "Arrival titles: {value}"
+border-location: "Border centre: {x}, {z}. Shrink ends in {minutes} min. Restoration starts in {restore} min."
+try-spawn: "Your last position in {world} is unsafe. Travel to its spawn?"
+economy-offline: "Entry fee {price}. Economy unavailable."
+return-copy: "{world} reopened. Return to your previous location?"
+regen-failed: "Could not archive terrain in {world}. Check the server log before loading it."
+template-limit: "All eight recipe slots are in use. Retire a recipe with /worlds template retire NAME."
+template-in-use: "The recipe changed or has visits in progress. Try again after they finish."
+retire-template: "Remove recipe {template}?"
+template-retired: "Removed recipe {template}."
+reset-maintenance: "This custom-height world requires a restart after reset. Set reset.maintenance-window to true in its worlds.yml entry and reload before scheduling."
+restore-refused: "Restore refused. Check the backup name, metadata, world name and console."
+restored-world: "Restored {world}. Load it with /worlds load {world}."
+backup-preview: "All backups: {size}. Deletion backups selected for {world}: {names}"
+backup-pruned: "Removed {count} deletion backups."
+backup-confirm: "Type {world} to delete the backups in the preview."
+backup-error: "Backup maintenance failed for {world}. Check the console."
+portal-approved: "Use the portal again within one minute to enter {world} at the quoted price."
+load-generator-detail: "Check the generator or biome provider and its startup configuration."
+load-height-detail: "Check custom-height support and restart with the world’s dimension pack installed."
+load-log-detail: "Check the server log for the cause."
+group-preview: "Proposed separation: {parts}. Newly separated: {added}. Now shared: {removed}. Existing snapshots are retained."
+backup-kept: "Backup enabled."
+backup-skipped: "Backup disabled. No recovery copy will be kept."
+reset-alerts: "Scheduled reset alerts: {value}"

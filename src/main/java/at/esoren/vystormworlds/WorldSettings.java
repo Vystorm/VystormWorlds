@@ -38,6 +38,7 @@ final class WorldSettings {
     String icon = "";
     WorldKind kind = WorldKind.NORMAL;
     Long seed;
+    String generation = "";
     GeneratorSpec generator = GeneratorSpec.NONE;
     String biomeProvider = "";
     boolean structures = true;
@@ -57,9 +58,11 @@ final class WorldSettings {
     int playerLimit;
     String group = "default";
     String nether = "", end = "";
+    boolean netherDisabled, endDisabled;
     boolean rememberPosition = true;
     /** Automatic reset schedule ({@link ResetSchedule}), "off" = none; seed for it: "same" or "random". */
     String reset = "off", resetSeed = "same";
+    boolean resetMaintenance;
     /** World border size in blocks (0 = leave the border alone), its centre ("spawn" or "x z") and the shrinking event schedule. */
     int border;
     String borderCenter = "spawn", borderEvent = "off";
@@ -89,6 +92,7 @@ final class WorldSettings {
         s.set("description", description);
         s.set("icon", icon);
         s.set("type", kind.id());
+        s.set("generation", generation.isEmpty() ? null : generation);
         s.set("seed", seed == null ? "" : seed.toString());
         s.set("generator", generator.toString());
         s.set("biome-provider", biomeProvider);
@@ -113,9 +117,12 @@ final class WorldSettings {
         s.set("entry.price-mode", priceMode);
         s.set("entry.player-limit", playerLimit);
         s.set("group", group);
+        s.set("links.nether-disabled", netherDisabled ? true : null);
+        s.set("links.end-disabled", endDisabled ? true : null);
         s.set("links.nether", nether);
         s.set("links.end", end);
         s.set("remember-position", rememberPosition);
+        s.set("reset.maintenance-window", resetMaintenance ? true : null);
         s.set("reset.schedule", reset.equals("off") ? null : reset);
         s.set("reset.seed", reset.equals("off") ? null : resetSeed);
         s.set("border.size", border > 0 ? border : null);
@@ -128,12 +135,21 @@ final class WorldSettings {
     static WorldSettings read(String name, ConfigurationSection s) {
         WorldSettings w = new WorldSettings(name);
         if (s == null) return w;
+        for (String key : List.of("entry", "links", "border", "build-height", "reset"))
+            if (s.contains(key) && !s.isConfigurationSection(key)) w.problems.add(key + ": expected a mapping");
+        for (String key : List.of("structures", "autoload", "server-world", "hidden", "pvp", "monsters", "animals",
+                "hunger", "fly", "keep-spawn-loaded", "entry.permission", "remember-position", "links.nether-disabled", "links.end-disabled", "reset.maintenance-window"))
+            if (s.contains(key) && !s.isBoolean(key)) w.problems.add(key + ": expected true or false");
+        for (String key : List.of("entry.player-limit", "border.size"))
+            if (s.contains(key) && !s.isInt(key)) w.problems.add(key + ": expected an integer");
+        if (s.contains("entry.price") && !(s.get("entry.price") instanceof Number)) w.problems.add("entry.price: expected a number");
         w.displayName = s.getString("display-name", "");
         w.description = s.getString("description", "");
         w.icon = s.getString("icon", "");
         WorldKind kind = WorldKind.parse(s.getString("type", "normal"));
         if (kind == null) w.problems.add("type: " + s.getString("type"));
         else w.kind = kind;
+        w.generation = s.getString("generation", "");
         String seed = s.getString("seed", "");
         if (seed != null && !seed.isBlank()) {
             try { w.seed = Long.parseLong(seed.strip()); } catch (NumberFormatException bad) { w.problems.add("seed: " + seed); }
@@ -167,16 +183,21 @@ final class WorldSettings {
         w.price = price;
         w.priceMode = choice(w, "entry.price-mode", s.getString("entry.price-mode", "once"), PRICE_MODES, "once");
         w.playerLimit = Math.max(0, s.getInt("entry.player-limit", 0));
+        if (s.getInt("entry.player-limit") < 0) w.problems.add("entry.player-limit: expected a nonnegative limit");
         String group = s.getString("group", "default");
         if (validGroup(group)) w.group = group;
         else w.problems.add("group: " + group);
+        w.netherDisabled = s.getBoolean("links.nether-disabled");
+        w.endDisabled = s.getBoolean("links.end-disabled");
         w.nether = s.getString("links.nether", "");
         w.end = s.getString("links.end", "");
         w.rememberPosition = s.getBoolean("remember-position", true);
+        w.resetMaintenance = s.getBoolean("reset.maintenance-window");
         ResetSchedule schedule = ResetSchedule.parse(s.getString("reset.schedule", "off"));
         if (schedule == null) w.problems.add("reset.schedule: " + s.getString("reset.schedule"));
         else w.reset = schedule.text();
         String resetSeedText = s.getString("reset.seed", "same");
+        if (!"random".equalsIgnoreCase(resetSeedText) && !"same".equalsIgnoreCase(resetSeedText)) w.problems.add("reset.seed: " + resetSeedText);
         w.resetSeed = "random".equalsIgnoreCase(resetSeedText) ? "random" : "same";
         int borderSize = s.getInt("border.size", 0);
         if (borderSize != 0 && (borderSize < 16 || borderSize > 59_999_968)) w.problems.add("border.size: " + borderSize); else w.border = borderSize;

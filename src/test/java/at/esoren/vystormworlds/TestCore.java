@@ -16,6 +16,12 @@ import java.util.concurrent.ConcurrentHashMap;
 final class TestCore {
     private TestCore() {}
 
+    static FullMode worlds() {
+        FullMode worlds = mock(FullMode.class);
+        org.mockito.Mockito.when(worlds.owner()).thenReturn(mock(org.bukkit.plugin.java.JavaPlugin.class));
+        return worlds;
+    }
+
     static API api() {
         Map<Method, Object> managers = new ConcurrentHashMap<>();
         return mock(API.class, invocation -> {

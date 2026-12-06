@@ -9,10 +9,10 @@ import java.util.List;
 final class AdminEntries {
     private AdminEntries() {}
 
-    static void register(WorldsPlugin plugin) {
+    static void register(FullMode plugin) {
         var lang = plugin.lang();
         String perm = "vystormworlds.admin";
-        plugin.core().admin().register(plugin, new AdminModule("worlds", lang.ref("admin-module"), plugin.getName(), "worlds", perm, "worlds admin",
+        plugin.core().admin().register(plugin.owner(), new AdminModule("worlds", lang.ref("admin-module"), plugin.owner().getName(), "worlds", perm, "worlds admin",
                 List.of(new AdminAction("list", lang.ref("admin-action-list"), perm, "list", "", "", false),
                         new AdminAction("info", lang.ref("admin-action-info"), perm, "info", "world", "world_nether", false),
                         new AdminAction("create", lang.ref("admin-action-create"), perm, "create", "", "", true),

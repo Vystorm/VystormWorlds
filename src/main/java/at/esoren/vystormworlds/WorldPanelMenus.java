@@ -26,7 +26,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
     /** Panel names (Core ids {@code vystormworlds:<name>}); the world page keeps its 1.14.0 name. */
     static final String PAGE = "world-settings", CREATE = "worlds-create", IMPORT = "worlds-import", TEMPLATES = "worlds-templates", GROUPS = "worlds-groups";
     private static final int PAGE_SIZE = 9;
-    private final WorldsPlugin plugin;
+    private final FullMode plugin;
     private final Menus menus;
     private final WorldFavorites favorites;
     private final Panels panels;
@@ -40,16 +40,19 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
         Ui.Sort sort = new Ui.Sort("name", false);
     }
 
-    WorldPanelMenus(WorldsPlugin plugin, Menus menus, WorldFavorites favorites) {
+    WorldPanelMenus(FullMode plugin, Menus menus, WorldFavorites favorites) {
         this.plugin = plugin;
         this.menus = menus;
         this.favorites = favorites;
-        this.panels = plugin.core().gui().panels().of(plugin);
+        this.panels = plugin.core().gui().panels().of(plugin.owner());
     }
 
     void register() {
         try {
-            panels.register("worlds", PanelSpec.builder(plugin.lang().ref("vmenu-worlds"))
+            var selector = PanelSpec.builder(plugin.lang().ref("vmenu-worlds"));
+            try { selector.dialogFallback(true); }
+            catch (NoSuchMethodError olderCore) { /* The chest remains available on older Core releases. */ }
+            panels.register("worlds", selector
                     .access(p -> allowed(p, false)).render(ctx -> overview(ctx, false))
                     .menu(MenuCategory.WORLD, Material.FILLED_MAP, plugin.lang().ref("vmenu-worlds-desc"))
                     .fallback(p -> { State s = state(p, false); menus.selectorChest(p, s.page, s.favorites); }).build());
@@ -106,7 +109,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
     private boolean open(Player player, String name, String arg) {
         try { return panels.open(player, name, arg) != PanelOpenResult.NONE; }
         catch (RuntimeException failure) {
-            plugin.getLogger().log(java.util.logging.Level.FINE, "World panel not opened: " + name, failure);
+            plugin.owner().getLogger().log(java.util.logging.Level.FINE, "World panel not opened: " + name, failure);
             return false;
         }
     }
@@ -124,8 +127,8 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
 
     private boolean allowed(Player player, boolean admin) {
         // selector.enabled / admin-menu.enabled (1.17.0): the panel and its main-menu entry disappear while switched off
-        return plugin.isEnabled() && player.isOnline() && player.hasPermission(admin ? "vystormworlds.admin" : "vystormworlds.use")
-                && Features.on(plugin.getConfig(), admin ? Features.ADMIN_MENU : Features.SELECTOR);
+        return plugin.owner().isEnabled() && player.isOnline() && player.hasPermission(admin ? "vystormworlds.admin" : "vystormworlds.use")
+                && Features.on(plugin.owner().getConfig(), admin ? Features.ADMIN_MENU : Features.SELECTOR);
     }
 
     private Result denied(Player player) { return Result.error(plugin.lang().plain(player, "denied")); }
@@ -133,7 +136,9 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
     private Panel overview(PanelContext ctx, boolean admin) {
         Player player = ctx.player();
         State state = state(player, admin);
-        var saved = favorites.read(player);
+        boolean favoritesOn = Features.on(plugin.owner().getConfig(), Features.FAVORITES);
+        if (!favoritesOn && state.favorites) { state.favorites = false; state.page = 0; }
+        var saved = favoritesOn ? favorites.read(player) : java.util.Set.<String>of();
         List<WorldSettings> worlds = admin ? new ArrayList<>(plugin.registry().all())
                 : WorldFavorites.arrange(menus.selectable(player), saved, state.favorites);
         List<WorldsPanel.Row> rows = worlds.stream().map(w -> row(player, w, WorldFavorites.contains(saved, w.name), admin))
@@ -152,7 +157,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
         rows = rows.subList(state.page * PAGE_SIZE, Math.min(rows.size(), (state.page + 1) * PAGE_SIZE));
         return WorldsPanel.overview(ctx, new WorldsPanel.Overview(rows, admin, player.hasPermission("vystormworlds.admin"),
                 state.favorites, selected.get(player.getUniqueId()), state.page, pages, state.search, state.sort, Actions.tps(plugin.core().compat().platform()),
-                admin ? "" : menus.arrivalChoice(player), admin ? "" : menus.trip(player)), this);
+                admin ? "" : menus.arrivalChoice(player), admin ? "" : menus.trip(player)), this, favoritesOn);
     }
 
     private Panel visits(PanelContext ctx) {
@@ -180,8 +185,8 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
         };
         boolean charge = w.price > 0 && Money.available() && Access.charges(w, plugin.rules().viewer(player, w));
         String price = w.price > 0 && Money.available() ? plugin.lang().plain(player,
-                charge ? "selector-price-" + w.priceMode : "selector-unlocked", "price", Money.format(w.price)) : "";
-        String error = plugin.manager().loadError(w.name);
+                charge ? "selector-price-" + w.priceMode : "selector-unlocked", "price", Money.format(w.price)) : w.price > 0 ? plugin.lang().plain(player, "economy-offline", "price", Money.format(w.price)) : "";
+        String error = plugin.loadDetail(player, plugin.manager().loadError(w.name));
         return new WorldsPanel.Row(w.name, Menus.plain(w), Menus.icon(w), w.description, w.kind.id(), w.group,
                 world != null, w.serverWorld || world != null && WorldManager.serverWorld(world), world == null ? 0 : world.getPlayers().size(), w.playerLimit,
                 admin && world != null ? world.getLoadedChunks().length : 0, admin && world != null ? world.getEntities().size() : 0,
@@ -211,13 +216,14 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
         editing.put(player.getUniqueId(), w.name);
         Map<String, String> values = new HashMap<>();
         for (String key : Properties.KEYS) values.put(key, Properties.get(w, key));
+        values.put("backup-policy", plugin.backupPolicy());
         Map<String, String> pending = WorldMenu.pending(ctx.session().get(WorldPage.PENDING_KEY));
         World world = WorldManager.loaded(w.name);
         Menus.Picks picks = menus.picks();
         java.util.Set<String> allowed = new java.util.HashSet<>();
         for (MenuAccess.Entry entry : MenuAccess.ENTRIES) if (worldMenu().may(player, entry.id())) allowed.add(entry.id());
         AuditLog.Line last = plugin.auditLog().last(w.name);
-        String error = plugin.manager().loadError(w.name);
+        String error = plugin.loadDetail(player, plugin.manager().loadError(w.name));
         Object tab = ctx.session().get(WorldPage.TAB_KEY);
         WorldPage.View view = new WorldPage.View(w.name, Menus.plain(w), Menus.icon(w), world != null,
                 w.serverWorld || world != null && WorldManager.serverWorld(world), plugin.manager().busy(w.name), w.kind.id(),
@@ -229,7 +235,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
                 Map.copyOf(values), pending, PendingChanges.changes(w, pending, worldMenu().worldExists()),
                 plugin.registry().all().stream().map(s -> s.name).sorted().toList(), allowed, world != null && world.equals(player.getWorld()),
                 picks != null && picks.world(), ControlLink.available(plugin), worldMenu().needsCloneConfirm(w.name),
-                Features.on(plugin.getConfig(), Features.BORDER_EVENTS), last == null ? "" : last.time() + " " + last.actor() + ": " + last.action(),
+                Features.on(plugin.owner().getConfig(), Features.BORDER_EVENTS), last == null ? "" : last.time() + " " + last.actor() + ": " + last.action(),
                 tab instanceof String s ? s : "overview");
         return WorldPage.render(ctx, view, new PageHandlers(w.name, view.cloneConfirm()));
     }
@@ -288,7 +294,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
                     Result refused = worldMenu().refuse(player, "send");
                     if (refused != null) yield refused;
                     if (picks != null && picks.players()) yield WorldsPicks.send(worldMenu(), a, world);
-                    a.closeAndThen(p -> plugin.core().dialogs().prompt(plugin, p, plugin.lang().plain(p, "page-send"),
+                    a.closeAndThen(p -> plugin.core().dialogs().prompt(plugin.owner(), p, plugin.lang().plain(p, "page-send"),
                             plugin.lang().plain(p, "page-send-question", "world", world), "",
                             typed -> { say(p, worldMenu().send(p, world, typed == null ? List.of() : List.of(typed))); menus.world(p, world); },
                             () -> menus.world(p, world), q -> worldMenu().may(q, "send")));
@@ -358,10 +364,10 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
     private static final String FORM = "form", IMPORT_TYPE = "import-type", IMPORT_GROUP = "import-group";
 
     private Panel newWorld(PanelContext ctx) {
-        NewWorldForm form = ctx.session().get(FORM) instanceof NewWorldForm f ? f : NewWorldForm.defaults(plugin.defaultGroup());
+        NewWorldForm form = ctx.session().get(FORM) instanceof NewWorldForm f ? f : NewWorldForm.defaults(plugin.separateNewFamilies() ? "" : plugin.defaultGroup());
         List<AdminPages.Choice> generators = plugin.manager().generators().choices().stream()
                 .map(c -> new AdminPages.Choice(c.value(), ctx.text(c.preset() ? "generator-preset" : "generator-plugin", "name", c.label()))).toList();
-        boolean heights = Features.on(plugin.getConfig(), Features.BUILD_HEIGHT) && plugin.manager().paths().customHeights();
+        boolean heights = Features.on(plugin.owner().getConfig(), Features.BUILD_HEIGHT) && plugin.manager().paths().customHeights();
         return AdminPages.newWorld(ctx, form, worldMenu().check(form), generators, heights, pageHandlers);
     }
 
@@ -377,12 +383,12 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
         TemplateVisits visits = plugin.templates();
         List<AdminPages.Template> list = visits == null ? List.of() : visits.all().stream()
                 .map(t -> new AdminPages.Template(t.id(), t.terrain(), t.seconds(), t.inventory(), t.enabled())).toList();
-        return AdminPages.templates(ctx, list, Features.on(plugin.getConfig(), Features.TEMPLATES), pageHandlers);
+        return AdminPages.templates(ctx, list, Features.on(plugin.owner().getConfig(), Features.TEMPLATES), pageHandlers);
     }
 
     private Panel groups(PanelContext ctx) {
-        return AdminPages.groups(ctx, PageChests.groupMap(plugin), plugin.getConfig().getBoolean("groups.enabled", true),
-                String.join(", ", plugin.getConfig().getStringList("groups.separate")), pageHandlers);
+        return AdminPages.groups(ctx, PageChests.groupMap(plugin), plugin.owner().getConfig().getBoolean("groups.enabled", true),
+                String.join(", ", plugin.owner().getConfig().getStringList("groups.separate")), pageHandlers);
     }
 
     private final AdminPages.Handlers pageHandlers = new AdminPages.Handlers() {
@@ -390,7 +396,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
             switch (field) {
                 case IMPORT_TYPE, IMPORT_GROUP -> a.session().put(field, String.valueOf(value));
                 default -> {
-                    NewWorldForm form = a.session().get(FORM) instanceof NewWorldForm f ? f : NewWorldForm.defaults(plugin.defaultGroup());
+                    NewWorldForm form = a.session().get(FORM) instanceof NewWorldForm f ? f : NewWorldForm.defaults(plugin.separateNewFamilies() ? "" : plugin.defaultGroup());
                     a.session().put(FORM, form.with(Map.of(field, value)));
                 }
             }
@@ -401,7 +407,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
             Player player = a.player();
             switch (op) {
                 case "create" -> {
-                    NewWorldForm form = (a.session().get(FORM) instanceof NewWorldForm f ? f : NewWorldForm.defaults(plugin.defaultGroup())).with(values);
+                    NewWorldForm form = (a.session().get(FORM) instanceof NewWorldForm f ? f : NewWorldForm.defaults(plugin.separateNewFamilies() ? "" : plugin.defaultGroup())).with(values);
                     a.session().put(FORM, form);
                     Result result = worldMenu().create(player, form);
                     String name = form.name().toLowerCase(Locale.ROOT);
@@ -432,6 +438,8 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
                     a.refresh();
                     return result;
                 }
+                case "duration" -> { a.closeAndThen(p -> menus.chests().templateDuration(p, arg)); return Result.ok(); }
+                case "retire" -> { a.closeAndThen(p -> worldMenu().template(p, "retire", arg)); return Result.ok(); }
                 case "open", "close" -> {
                     Result result = worldMenu().template(player, op, arg);
                     a.refresh();
@@ -453,7 +461,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
             }
             case "page" -> state.page = Math.max(0, Integer.parseInt(value));
             case "search" -> { state.search = value; state.page = 0; }
-            case "favorites" -> { state.favorites = Boolean.parseBoolean(value); state.page = 0; }
+            case "favorites" -> { state.favorites = Features.on(plugin.owner().getConfig(), Features.FAVORITES) && Boolean.parseBoolean(value); if (Features.on(plugin.owner().getConfig(), Features.FAVORITES)) favorites.filtered(player, state.favorites); state.page = 0; }
             case "sort" -> {
                 String[] parts = value.split(":");
                 if (parts.length != 2 || !List.of("name", "players", "state").contains(parts[0])) return denied(player);
@@ -472,22 +480,27 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
         WorldSettings current = plugin.registry().get(world);
         if (current == null) return Result.error(plugin.lang().plain(player, "world-changed", "world", world));
         if (!Properties.KEYS.contains(key)) return denied(player);
-        if (Features.blocks(plugin.getConfig(), current, key, value)) return Result.error(plugin.lang().plain(player, Features.OFF));
+        if (Features.blocks(plugin.owner().getConfig(), current, key, value)) return Result.error(plugin.lang().plain(player, Features.OFF));
         return menus.actions().setProperty(player, current, key, value) ? Result.ok()
                 : Result.error(plugin.lang().plain(player, "bad-value", "key", plugin.lang().plain(player, "w-" + key), "value", value));
     }
 
     @Override public Result favorite(Player player, String world) {
         if (!allowed(player, false)) return denied(player);
-        if (!Features.on(plugin.getConfig(), Features.FAVORITES)) return Result.error(plugin.lang().plain(player, Features.OFF));
+        if (!Features.on(plugin.owner().getConfig(), Features.FAVORITES)) return Result.error(plugin.lang().plain(player, Features.OFF));
         WorldSettings current = menus.selectable(player).stream().filter(w -> w.name.equals(world)).findFirst().orElse(null);
         if (current == null) return Result.error(plugin.lang().plain(player, "world-changed", "world", world));
         boolean added = favorites.toggle(player, world);
         return Result.ok(plugin.lang().plain(player, added ? "favorite-added" : "favorite-removed", "world", Menus.plain(current)));
     }
 
+    @Override public boolean canTravel(Player player, String name) {
+        WorldSettings w = menus.selectorDestination(player, name);
+        return w != null && menus.canTravel(player, w);
+    }
+
     @Override public void go(Player player, String action, String world) {
-        boolean admin = !List.of("travel", "travel-spawn", "spawn", "selector", "visits", "visit", "leave").contains(action);
+        boolean admin = !List.of("hub", "travel", "travel-spawn", "spawn", "selector", "visits", "visit", "leave").contains(action);
         if (!allowed(player, admin)) { plugin.lang().send(player, "denied"); return; }
         switch (action) {
             // visit worlds (1.20.0): the same code as /worlds visit TEMPLATE and /worlds leave; "world" is the template id
@@ -503,8 +516,9 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
                 if (menus.selectable(player).stream().noneMatch(w -> w.name.equals(world))) {
                     plugin.lang().send(player, "world-changed", "world", world); return;
                 }
-                menus.actions().travel(player, current, action.equals("travel"));
+                menus.actions().selectorTravel(player, current, action.equals("travel"));
             }
+            case "hub" -> menus.hub(player);
             case "spawn" -> plugin.teleports().send(player, Teleports.spawn(player.getWorld(), plugin.settings(player.getWorld())), ok -> { });
             case "selector" -> menus.selector(player, 0);
             case "admin" -> menus.admin(player, 0);
@@ -515,7 +529,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
             case "groups" -> menus.groups(player);
             case "reload" -> { Result r = menus.worldMenu().reload(player); if (!r.success()) say(player, r); }
             case "list" -> menus.actions().list(player);
-            case "config" -> player.performCommand("vadmin config " + plugin.getName());
+            case "config" -> player.performCommand("vadmin config " + plugin.owner().getName());
             case "dialog" -> WorldSection.open(plugin, player, world);
             case "setspawn" -> {
                 if (!player.getWorld().equals(WorldManager.loaded(world))) { plugin.lang().send(player, "stand-in-world", "world", world); return; }
@@ -533,12 +547,12 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
                 if (action.equals("load") || action.equals("unload")) menus.world(player, world);
             }
             case "border-start" -> {
-                if (!Features.on(plugin.getConfig(), Features.BORDER_EVENTS)) plugin.lang().send(player, Features.OFF);
-                else if (!Features.on(plugin.getConfig(), Features.BORDER)) plugin.lang().send(player, "feature-needs", "switch", Features.BORDER, "name", plugin.lang().plain(player, Features.labelKey(Features.BORDER)));
+                if (!Features.on(plugin.owner().getConfig(), Features.BORDER_EVENTS)) plugin.lang().send(player, Features.OFF);
+                else if (!Features.on(plugin.owner().getConfig(), Features.BORDER)) plugin.lang().send(player, "feature-needs", "switch", Features.BORDER, "name", plugin.lang().plain(player, Features.labelKey(Features.BORDER)));
                 else if (!plugin.borders().start(current)) plugin.lang().send(player, "border-no-size", "world", world);
                 menus.world(player, world);
             }
-            case "clone" -> plugin.core().dialogs().prompt(plugin, player, plugin.lang().plain(player, "w-clone"),
+            case "clone" -> plugin.core().dialogs().prompt(plugin.owner(), player, plugin.lang().plain(player, "w-clone"),
                     plugin.lang().plain(player, "clone-question", "world", world), world + "_copy",
                     target -> { if (allowed(player, true)) player.performCommand("worlds clone " + world + " " + target.strip()); },
                     () -> {}, p -> allowed(p, true));

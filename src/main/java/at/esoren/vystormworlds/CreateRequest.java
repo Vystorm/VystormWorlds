@@ -54,6 +54,7 @@ record CreateRequest(String name, WorldKind kind, Long seed, GeneratorSpec gener
         }
         if (minY != null ^ height != null) return new Parsed(null, "height-both", "");
         if (minY != null) {
+            if (nether || end) return new Parsed(null, "height-companions", "");
             String problem = DimensionPack.validate(kind, minY, height, generator.none() && kind != WorldKind.VOID);
             if (problem != null) return new Parsed(null, problem, "min-y:" + minY + " height:" + height);
             if (generator.type() == GeneratorSpec.Type.PRESET || !biomes.isEmpty()) return new Parsed(null, "height-generator", "");
@@ -94,6 +95,10 @@ record CreateRequest(String name, WorldKind kind, Long seed, GeneratorSpec gener
 
     /** Settings of the linked nether or end of this world: same seed and group, hidden from the selector. */
     WorldSettings linked(WorldKind dimension, Long resolvedSeed) {
+        return companion(name, dimension, resolvedSeed, group, structures);
+    }
+
+    static WorldSettings companion(String name, WorldKind dimension, Long resolvedSeed, String group, boolean structures) {
         WorldSettings w = new WorldSettings(name + (dimension == WorldKind.NETHER ? "_nether" : "_the_end"));
         w.kind = dimension;
         w.seed = resolvedSeed;

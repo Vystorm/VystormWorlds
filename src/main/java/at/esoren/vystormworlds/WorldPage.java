@@ -203,11 +203,11 @@ final class WorldPage {
                             .option("random", ctx.text("panel-option-random")).option("own", ctx.text("page-seed-own")).value("same"))
                     .child(Ui.input("regen-seed", ctx.text("page-seed-own-value")).maxLength(64))
                     .child(Ui.input("regen-typed", ctx.text("page-type-name", "world", v.world())).placeholder(v.world()).maxLength(40))
-                    .confirm(ctx.text("regen-title", "world", v.world()), ctx.text("page-regen-confirm", "world", v.world(), "players", v.players()))
+                    .confirm(ctx.text("regen-title", "world", v.world()), ctx.text("page-regen-confirm", "world", v.world(), "players", v.players()) + " " + ctx.text(v.values().getOrDefault("backup-policy", "backup-kept")))
                     .onSubmit((a, values) -> h.run(a, "regen", values)));
             box.child(Ui.form("delete-form", ctx.text("page-delete"))
                     .child(Ui.input("delete-typed", ctx.text("page-type-name", "world", v.world())).placeholder(v.world()).maxLength(40))
-                    .confirm(ctx.text("delete-title", "world", v.world()), ctx.text("page-delete-confirm", "world", v.world(), "players", v.players()))
+                    .confirm(ctx.text("delete-title", "world", v.world()), ctx.text("page-delete-confirm", "world", v.world(), "players", v.players()) + " " + ctx.text(v.values().getOrDefault("backup-policy", "backup-kept")))
                     .onSubmit((a, values) -> h.run(a, "delete", values)));
         }
         Ui.Section reset = Ui.section(ctx.text("page-reset")).list();
@@ -256,6 +256,7 @@ final class WorldPage {
         List<String> options = new java.util.ArrayList<>();
         options.add("none");
         if (key.equals("respawn-world")) options.add("vanilla");
+        else options.add("auto");
         for (String w : v.worlds()) if (!w.equalsIgnoreCase(v.world())) options.add(w);
         return options;
     }

@@ -1,6 +1,6 @@
 plugins { id 'java' }
 group = 'at.esoren'
-version = '1.21.0'
+version = '1.22.1'
 repositories {
     mavenCentral()
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
@@ -53,3 +53,14 @@ tasks.register('test1206', Test) {
     systemProperty 'paper1206', 'true'
 }
 check.dependsOn tasks.named('test1206')
+
+tasks.register('testLite', Test) {
+    description = 'Checks the Lite entry point on a classpath without Vystorm Core.'
+    group = 'verification'
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath - files(coreJar)
+    include '**/LiteModeTest.class', '**/LiteWorldLifecycleTest.class', '**/CoreFreeStartupTest.class'
+    systemProperty 'withoutCore', 'true'
+}
+check.dependsOn tasks.named('testLite')

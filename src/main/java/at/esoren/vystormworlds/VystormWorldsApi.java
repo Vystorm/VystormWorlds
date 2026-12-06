@@ -35,11 +35,11 @@ public final class VystormWorldsApi {
                                   Function<String, BiomeProvider> biomes) {}
 
     private static final Map<String, GeneratorPreset> PRESETS = Collections.synchronizedMap(new LinkedHashMap<>());
-    private static volatile WorldsPlugin plugin;
+    private static volatile FullMode plugin;
 
     private VystormWorldsApi() {}
 
-    static void attach(WorldsPlugin instance) { plugin = instance; }
+    static void attach(FullMode instance) { plugin = instance; }
 
     static void detach() { plugin = null; }
 
@@ -89,13 +89,13 @@ public final class VystormWorldsApi {
 
     /** Whether Vystorm Worlds manages this world (it has an entry in worlds.yml). */
     public static boolean managed(World world) {
-        WorldsPlugin p = plugin;
+        FullMode p = plugin;
         return p != null && world != null && p.settings(world) != null;
     }
 
     /** The inventory group of a world, or empty if it is not managed. */
     public static Optional<String> group(World world) {
-        WorldsPlugin p = plugin;
+        FullMode p = plugin;
         if (p == null || world == null) return Optional.empty();
         WorldSettings settings = p.settings(world);
         return settings == null ? Optional.empty() : Optional.of(settings.group);
@@ -103,7 +103,7 @@ public final class VystormWorldsApi {
 
     /** Names of all managed worlds, loaded or not. */
     public static List<String> worlds() {
-        WorldsPlugin p = plugin;
+        FullMode p = plugin;
         if (p == null) return List.of();
         List<String> names = new ArrayList<>();
         for (WorldSettings w : p.registry().all()) names.add(w.name);

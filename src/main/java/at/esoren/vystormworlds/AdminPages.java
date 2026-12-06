@@ -54,6 +54,8 @@ final class AdminPages {
                 .child(Ui.input("name", ctx.text("create-name")).value(f.name()).maxLength(32)
                         .onChange((a, v) -> refresh(a, h.form(a, "name", v))))
                 .child(type).child(generator)
+                .child(Ui.input("biomes", ctx.text("create-biomes")).value(f.biomes()).maxLength(128)
+                        .onChange((a, v) -> refresh(a, h.form(a, "biomes", v))))
                 .child(Ui.input("generator-id", ctx.text("create-generator-id")).value(f.generatorId()).maxLength(128)
                         .onChange((a, v) -> refresh(a, h.form(a, "generator-id", v))))
                 .child(Ui.input("seed", ctx.text("create-seed")).value(f.seed()).maxLength(64).onChange((a, v) -> refresh(a, h.form(a, "seed", v))))
@@ -95,17 +97,21 @@ final class AdminPages {
     // ------------------------------------------------------------------ visit templates
 
     static Panel templates(PanelContext ctx, List<Template> templates, boolean on, Handlers h) {
-        Panel panel = Panel.page(ctx.text("page-templates")).subtitle(ctx.text("page-templates-desc")).icon(Ui.item(Material.SPYGLASS)).size(Panel.Size.LARGE);
+        Panel panel = Panel.page(ctx.text("page-templates")).subtitle(ctx.text("page-templates-desc") + " (" + templates.size() + "/8)").icon(Ui.item(Material.SPYGLASS)).size(Panel.Size.LARGE);
         if (!on) panel.child(Ui.text(ctx.text(Features.OFF)).id("templates-off"));
         panel.child(Ui.table("template-table").column("name", ctx.text("visit-col-name")).column("terrain", ctx.text("visit-col-terrain"))
-                .column("time", ctx.text("visit-col-time")).column("state", ctx.text("panel-state")).column("go", "")
+                .column("time", ctx.text("visit-col-time")).column("state", ctx.text("panel-state")).column("go", "").column("duration", "").column("retire", "")
                 .rows(templates, t -> Ui.row(t.id()).cell(t.id()).cell(ctx.text("template-terrain-" + t.terrain()))
                         .cell(ctx.text("visit-seconds", "seconds", t.seconds()))
                         .cell(ctx.text(t.open() ? "template-state-open" : "template-state-closed"))
                         .cell(Ui.button("toggle-" + t.id()).label(ctx.text(t.open() ? "page-template-close" : "page-template-open"))
                                 .icon(Ui.item(t.open() ? Material.IRON_DOOR : Material.OAK_DOOR)).onClick(a -> h.go(a, t.open() ? "close" : "open", t.id())))
+                        .cell(button(ctx, h, "duration-" + t.id(), "duration", t.id(), "page-template-seconds", Material.CLOCK))
+                        .cell(Ui.button("retire-" + t.id()).label(ctx.text("retire-template", "template", t.id())).icon(Ui.item(Material.BARRIER))
+                                .onClick(a -> h.go(a, "retire", t.id())))
                         .tooltip(ctx.text("template-inventory-" + t.inventory())))
                 .empty(ctx.text("template-none")));
+        if (templates.size() >= 8) return panel.child(Ui.text(ctx.text("template-limit"))).footer(button(ctx, h, "back", "admin", "", "page-back-list", Material.ARROW).ghost());
         Ui.Select terrain = Ui.select("template-terrain", ctx.text("visit-col-terrain")).option("flat", ctx.text("template-terrain-flat"))
                 .option("island", ctx.text("template-terrain-island")).value("flat");
         Ui.Select inventory = Ui.select("template-inventory", ctx.text("page-template-inventory")).option("locked", ctx.text("template-inventory-locked"))

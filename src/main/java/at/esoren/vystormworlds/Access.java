@@ -2,7 +2,7 @@ package at.esoren.vystormworlds;
 
 /** Who may enter a world: permission, player limit and entry price. Pure rules, checked on every way in. */
 final class Access {
-    enum Result { OK, NOT_LOADED, NO_PERMISSION, FULL, PAY, NO_MONEY }
+    enum Result { OK, NOT_LOADED, NO_PERMISSION, FULL, PAY, NO_MONEY, NO_ECONOMY }
 
     /** What is known about the player at the moment of entry. */
     record Viewer(boolean bypass, boolean permitted, boolean unlocked, boolean economy, boolean canAfford) {}

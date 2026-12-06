@@ -18,7 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class ArrivalPreferenceTest {
-    private final WorldsPlugin plugin = mock(WorldsPlugin.class);
+    private final FullMode plugin = TestCore.worlds();
     private final Player player = mock(Player.class);
     private final World world = mock(World.class);
     private final YamlConfiguration config = new YamlConfiguration();
@@ -29,9 +29,9 @@ class ArrivalPreferenceTest {
 
     @BeforeEach
     void setup() {
-        when(plugin.getName()).thenReturn("VystormWorlds");
-        if (!Boolean.getBoolean("paper1206")) when(plugin.namespace()).thenReturn("vystormworlds");
-        when(plugin.getConfig()).thenReturn(config);
+        when(plugin.owner().getName()).thenReturn("VystormWorlds");
+        if (!Boolean.getBoolean("paper1206")) when(plugin.owner().namespace()).thenReturn("vystormworlds");
+        when(plugin.owner().getConfig()).thenReturn(config);
         when(plugin.registry()).thenReturn(mock(WorldRegistry.class));
         when(plugin.lang()).thenReturn(mock(Lang.class));
         when(player.hasPermission("vystormworlds.use")).thenReturn(true);
@@ -60,6 +60,45 @@ class ArrivalPreferenceTest {
         reloaded.preferSpawn(player, false);
         assertEquals(last, reloaded.arrival(player, world, settings, true));
         assertFalse(reloaded.prefersSpawn(player));
+    }
+
+    @Test
+    void regenerationDiscardsTheOldPositionAndAcceptsTheNextOne() {
+        when(plugin.settings(world)).thenReturn(settings);
+        settings.generation = "second";
+        assertNull(teleports.last(player, world));
+        assertEquals(spawn, teleports.arrival(player, world, settings, true));
+        teleports.remember(player, last);
+        assertEquals(last, teleports.last(player, world));
+    }
+
+    @Test
+    void personalFilterAndTitleSettingsSurviveServiceRecreation() {
+        WorldFavorites filters = new WorldFavorites(plugin);
+        filters.filtered(player, true);
+        assertTrue(new WorldFavorites(plugin).filtered(player));
+        filters.filtered(player, false);
+        assertFalse(filters.filtered(player));
+        WorldsCommand commands = new WorldsCommand(plugin);
+        commands.run(player, "worlds", new String[]{"arrival", "title", "off"});
+        assertTrue(data.containsKey(new NamespacedKey(plugin.owner(), "hide_arrival_title")));
+        commands.run(player, "worlds", new String[]{"arrival", "title", "on"});
+        assertFalse(data.containsKey(new NamespacedKey(plugin.owner(), "hide_arrival_title")));
+    }
+
+    @Test
+    void forcedModesRestoreTheOriginalAfterMultipleOverrides() {
+        var mode = new java.util.concurrent.atomic.AtomicReference<>(org.bukkit.GameMode.SURVIVAL);
+        when(player.getGameMode()).thenAnswer(call -> mode.get());
+        doAnswer(call -> { mode.set(call.getArgument(0)); return null; }).when(player).setGameMode(any());
+        PlayerRules rules = new PlayerRules(plugin);
+        settings.gameMode = "creative";
+        rules.applyGameMode(player, settings);
+        settings.gameMode = "adventure";
+        rules.applyGameMode(player, settings);
+        assertEquals(org.bukkit.GameMode.ADVENTURE, mode.get());
+        rules.applyGameMode(player, null);
+        assertEquals(org.bukkit.GameMode.SURVIVAL, mode.get());
     }
 
     @Test

@@ -25,6 +25,7 @@ import java.util.stream.Stream;
  * is not a Vystorm Core plugin world.
  */
 final class WorldPaths {
+    static final String RESET_MARKER = ".vystorm-reset-pending";
     static final String CORE_MARKER = "vystorm-world.yml";
     static final Set<String> SKIP_ON_COPY = Set.of("session.lock", "uid.dat");
     static final List<String> CHUNK_DATA = List.of("region", "entities", "poi");
@@ -183,6 +184,72 @@ final class WorldPaths {
         } catch (AtomicMoveNotSupportedException | DirectoryNotEmptyException otherDrive) {
             copyTree(from, to, false);
             deleteTree(from);
+        }
+    }
+
+    /** Detach terrain on its own filesystem. Keep an intact rollback source until the archive is published. */
+    static void archiveTerrain(Path folder, WorldKind kind, Path completed) throws IOException {
+        if (Files.isSymbolicLink(folder)) throw new IOException("Linked world folder: " + folder);
+        Files.createDirectories(completed.getParent());
+        if (Files.exists(completed)) throw new IOException("Backup already exists: " + completed);
+        if (Files.notExists(folder)) { Files.createDirectory(completed); return; }
+
+        List<Path> layouts = new ArrayList<>();
+        layouts.add(Path.of(""));
+        if (kind == WorldKind.NETHER) layouts.add(Path.of("DIM-1"));
+        if (kind == WorldKind.END) layouts.add(Path.of("DIM1"));
+        List<Path> moved = new ArrayList<>();
+        Path marker = folder.resolve(RESET_MARKER);
+        Path stage = folder.resolve("." + completed.getFileName() + ".pending");
+        Files.writeString(marker, stage.getFileName().toString(), java.nio.file.StandardOpenOption.CREATE_NEW);
+        boolean copied = false;
+        boolean created = false;
+        try {
+            Files.createDirectory(stage);
+            created = true;
+            for (Path layout : layouts) {
+                if (Files.isSymbolicLink(folder.resolve(layout))) throw new IOException("Linked dimension folder: " + layout);
+                for (String sub : CHUNK_DATA) {
+                    Path relative = layout.resolve(sub);
+                    Path data = folder.resolve(relative);
+                    if (Files.notExists(data)) continue;
+                    if (!Files.isDirectory(data, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Invalid terrain folder: " + data);
+                    Path destination = stage.resolve(relative);
+                    Files.createDirectories(destination.getParent());
+                    Files.move(data, destination);
+                    moved.add(relative);
+                }
+            }
+            if (Files.getFileStore(stage).equals(Files.getFileStore(completed.getParent()))) {
+                Files.move(stage, completed);
+            } else {
+                Path pending = completed.resolveSibling(completed.getFileName() + ".pending");
+                Files.createDirectory(pending);
+                try (Stream<Path> entries = Files.walk(stage)) {
+                    if (entries.anyMatch(Files::isSymbolicLink)) throw new IOException("Cannot archive linked terrain across filesystems");
+                }
+                copyTree(stage, pending, false);
+                Files.move(pending, completed);
+                copied = true;
+            }
+        } catch (IOException | java.io.UncheckedIOException problem) {
+            IOException failure = problem instanceof IOException io ? io : ((java.io.UncheckedIOException) problem).getCause();
+            for (Path relative : moved.reversed()) {
+                try { Files.move(stage.resolve(relative), folder.resolve(relative)); }
+                catch (IOException rollback) { failure.addSuppressed(rollback); }
+            }
+            if (failure.getSuppressed().length == 0) {
+                try {
+                    if (created) deleteTree(stage);
+                    Files.delete(marker);
+                } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+            }
+            throw failure;
+        }
+        Files.delete(marker);
+        if (copied) {
+            try { deleteTree(stage); }
+            catch (IOException failure) { java.util.logging.Logger.getLogger("VystormWorlds").warning("Archived terrain staging folder remains: " + stage + " (" + failure + ")"); }
         }
     }
 

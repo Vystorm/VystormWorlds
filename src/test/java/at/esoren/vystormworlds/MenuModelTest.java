@@ -203,4 +203,20 @@ class MenuModelTest {
         w.timeLock = "6000";
         assertTrue(WorldBadges.summary(w, key -> key).startsWith("w-time-lock 6000"));
     }
+    @Test void chestPagesReachEveryEntryAndClampAfterImport() {
+        var entries = java.util.stream.IntStream.range(0, 91).boxed().toList();
+        assertEquals(entries.subList(0, 45), PageChests.pageEntries(entries, -1));
+        assertEquals(entries.subList(45, 90), PageChests.pageEntries(entries, 1));
+        assertEquals(java.util.List.of(90), PageChests.pageEntries(entries, 2));
+        assertEquals(entries.subList(45, 90), PageChests.pageEntries(entries.subList(0, 90), 2));
+    }
+
+    @Test void biomeProviderSurvivesFormEditsAndAppearsInCommand() {
+        var form = NewWorldForm.defaults("default").with(java.util.Map.of("biomes", "Terrain:ice"))
+                .with(java.util.Map.of("name", "farm"));
+        assertTrue(form.check("default", true, name -> null).ok());
+        assertTrue(form.command().contains(" biomes:Terrain:ice"));
+        assertEquals("Terrain:ice", form.check("default", true, name -> null).request().biomeProvider());
+        assertEquals("biomes", form.with(java.util.Map.of("biomes", "Terrain:")).check("default", true, name -> null).field());
+    }
 }

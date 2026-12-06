@@ -34,6 +34,79 @@ class WorldsCommandsTest {
     private final List<String> chat = new ArrayList<>();
     private final WorldsCommand command = mock(WorldsCommand.class);
 
+    @Test void templateArgumentsRespectOperationAndPermission() {
+        var plugin = TestCore.worlds();
+        var templates = mock(TemplateVisits.class);
+        when(plugin.templates()).thenReturn(templates);
+        var open = new WorldTemplate("isle", "island", 120, "kit", true);
+        when(templates.open()).thenReturn(List.of(open));
+        when(templates.all()).thenReturn(List.of(open, new WorldTemplate("farm", "flat", 60, "locked", false)));
+        var cmd = new WorldsCommand(plugin);
+        Player player = mock(Player.class);
+        when(player.hasPermission(WorldsCommand.USE_NODE)).thenReturn(true);
+        assertEquals(List.of("isle"), cmd.complete(player, new String[]{"visit", ""}));
+        assertTrue(cmd.complete(player, new String[]{"template", ""}).isEmpty());
+        when(player.hasPermission(WorldsCommand.ADMIN_NODE)).thenReturn(true);
+        assertTrue(cmd.complete(player, new String[]{"template", ""}).containsAll(List.of("list", "create", "open", "close")));
+        assertEquals(List.of("farm"), cmd.complete(player, new String[]{"template", "open", ""}));
+        assertEquals(List.of("isle"), cmd.complete(player, new String[]{"template", "close", ""}));
+        assertEquals(List.of("flat", "island"), cmd.complete(player, new String[]{"template", "create", "new", ""}));
+        assertEquals(List.of("locked", "kit"), cmd.complete(player, new String[]{"template", "create", "new", "flat", "60", ""}));
+    }
+
+    @Test void consoleMustConfirmBeforeUnloadingOccupiedWorld() {
+        var plugin = TestCore.worlds();
+        var cmd = new WorldsCommand(plugin);
+        var console = mock(ConsoleCommandSender.class);
+        when(console.hasPermission(WorldsCommand.ADMIN_NODE)).thenReturn(true);
+        when(plugin.registry()).thenReturn(mock(WorldRegistry.class));
+        when(plugin.lang()).thenReturn(mock(Lang.class));
+        when(plugin.manager()).thenReturn(mock(WorldManager.class));
+        var world = mock(org.bukkit.World.class);
+        var occupant = mock(Player.class);
+        when(world.getPlayers()).thenReturn(List.of(occupant));
+        try (var worlds = mockStatic(WorldManager.class)) {
+            worlds.when(() -> WorldManager.loaded("farm")).thenReturn(world);
+            cmd.run(console, "worlds", new String[]{"unload", "farm"});
+            verify(plugin.lang()).send(console, "unload-confirm", "label", "worlds", "world", "farm", "players", 1);
+            verify(plugin.manager(), never()).unload(anyString());
+            cmd.run(console, "worlds", new String[]{"unload", "farm", "confirm"});
+            verify(plugin.manager()).unload("farm");
+        }
+    }
+
+    @Test void sendingAnotherPlayerWaitsForTeleportOutcome() {
+        var plugin = TestCore.worlds();
+        var cmd = new WorldsCommand(plugin);
+        var sender = mock(ConsoleCommandSender.class);
+        when(sender.hasPermission(anyString())).thenReturn(true);
+        when(plugin.registry()).thenReturn(mock(WorldRegistry.class));
+        var settings = new WorldSettings("farm");
+        when(plugin.registry().get("farm")).thenReturn(settings);
+        when(plugin.lang()).thenReturn(mock(Lang.class));
+        when(plugin.owner().getServer()).thenReturn(mock(org.bukkit.Server.class));
+        var target = mock(Player.class);
+        when(target.getName()).thenReturn("Lee");
+        when(plugin.owner().getServer().getPlayerExact("Lee")).thenReturn(target);
+        var menus = mock(Menus.class);
+        when(plugin.menus()).thenReturn(menus);
+        var actions = mock(Actions.class);
+        when(menus.actions()).thenReturn(actions);
+        var world = mock(org.bukkit.World.class);
+        try (var worlds = mockStatic(WorldManager.class)) {
+            worlds.when(() -> WorldManager.loaded("farm")).thenReturn(world);
+            for (boolean ok : List.of(false, true)) {
+                cmd.run(sender, "worlds", new String[]{"tp", "farm", "Lee"});
+                org.mockito.ArgumentCaptor<java.util.function.Consumer<Boolean>> done = org.mockito.ArgumentCaptor.captor();
+                verify(actions).go(eq(target), eq(settings), eq(world), eq(false), done.capture());
+                verifyNoInteractions(plugin.lang());
+                done.getValue().accept(ok);
+                verify(plugin.lang()).send(sender, ok ? "sent" : "send-failed", "player", "Lee", "world", "farm");
+                clearInvocations(actions, plugin.lang());
+            }
+        }
+    }
+
     private static String read(String name) throws Exception {
         try (InputStream in = WorldsCommandsTest.class.getResourceAsStream("/lang/" + name)) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);

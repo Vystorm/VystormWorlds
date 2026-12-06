@@ -1,3 +1,20 @@
+## 1.22.1 — 2026-12-06
+
+- Invalid registry edits now leave the current worlds active. Partial inventory-group saves preserve gear from temporarily disabled categories.
+- World copies start with automatic resets disabled. Scheduled resets rotate their own backups, archive legacy dimension terrain and roll back interrupted moves.
+- Deletion backups include settings and family links. Admins can restore ordinary worlds by backup stamp and preview deletion-backup cleanup.
+- Return travel respects the border and forgets positions from earlier generations. Linked portals report unavailable destinations and automatic dimension links work on the return trip.
+- Players can turn off arrival titles, retain their Favorites filter and see warnings during timed visits and border events.
+- Setup explains backup coverage and offers separate inventories for each new world family. Reload retries repaired visit and exploration files.
+
+## 1.22.0 (2026-12-03)
+
+- The selector checks current access before travel and asks once per payable price. Favorites follow the server switch, and both selector views have a shortcut to the main menu.
+- Occupied worlds require confirmation before unloading. Sending another player now reports the teleport outcome. Visit and template commands suggest valid arguments.
+- The chest menus page through every import folder and inventory group. Admins can choose a folder's type and inventory group before import and enter a biome provider when creating a world in either menu.
+
+Worlds now starts even when Vystorm Core is missing or too old. In Lite mode, admins can create a normal world with `/worldslite create farm`, visit its spawn with `/worldslite tp farm`, and reopen it after a restart with `/worldslite load farm`. The console and joining operators receive a notice when Lite mode is active. Install Core 0.66.0 or newer for menus, automatic loading, separate inventories and the full set of world settings.
+
 ## 1.21.0 — 2026-11-27
 
 Everything an admin or player does with Vystorm Worlds now works from the menu; every `/worlds` command stays and works as before (console, scripts, the same messages). This version also contains the unreleased 1.20.0 step (the last two points).

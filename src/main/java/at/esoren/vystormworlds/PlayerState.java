@@ -39,5 +39,18 @@ record PlayerState(String group, long savedAt, Set<Part> parts, String inventory
         return new PlayerState(group, 0, EnumSet.allOf(Part.class), "", 0, "", 0, 0f, 0, 20.0, 20, 5f, 0f, List.of());
     }
 
+    PlayerState retainInactive(PlayerState previous) {
+        Set<Part> combined = EnumSet.noneOf(Part.class);
+        combined.addAll(parts);
+        combined.addAll(previous.parts);
+        PlayerState inv = has(Part.INVENTORY) ? this : previous;
+        PlayerState xp = has(Part.EXPERIENCE) ? this : previous;
+        PlayerState hunger = has(Part.HUNGER) ? this : previous;
+        return new PlayerState(group, savedAt, combined, inv.inventory, inv.heldSlot,
+                has(Part.ENDER_CHEST) ? enderChest : previous.enderChest, xp.level, xp.progress, xp.totalExperience,
+                has(Part.HEALTH) ? health : previous.health, hunger.food, hunger.saturation, hunger.exhaustion,
+                has(Part.EFFECTS) ? effects : previous.effects);
+    }
+
     boolean has(Part part) { return parts.contains(part); }
 }

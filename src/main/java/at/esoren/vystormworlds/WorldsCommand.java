@@ -28,9 +28,9 @@ final class WorldsCommand {
     /** Subcommands that change worlds or files: each run is written to the audit log (1.21.0). */
     static final List<String> AUDITED = List.of("setspawn", "reload");
 
-    private final WorldsPlugin plugin;
+    private final FullMode plugin;
 
-    WorldsCommand(WorldsPlugin plugin) { this.plugin = plugin; }
+    WorldsCommand(FullMode plugin) { this.plugin = plugin; }
 
     private Actions actions() { return plugin.menus().actions(); }
 
@@ -65,21 +65,21 @@ final class WorldsCommand {
             return true;
         }
         for (String key : switchesOf(sub, args)) {
-            if (!Features.on(plugin.getConfig(), key)) { send(sender, Features.OFF); return true; }
+            if (!Features.on(plugin.owner().getConfig(), key)) { send(sender, Features.OFF); return true; }
         }
         if (audited(sub, args) && (!sub.equals("tp") || sender.hasPermission(ADMIN_NODE))) {
             String world = sub.equals("setspawn") && sender instanceof Player p ? p.getWorld().getName() : AuditLog.worldOf(sub, args);
-            plugin.audit(sender, world, "/worlds " + String.join(" ", args));
+            plugin.audit(sender, world, "ATTEMPT /worlds " + String.join(" ", args));
         }
         switch (sub) {
             case "template" -> {
-                if (!Features.on(plugin.getConfig(), Features.TEMPLATES)) send(sender, Features.OFF);
+                if (!Features.on(plugin.owner().getConfig(), Features.TEMPLATES)) send(sender, Features.OFF);
                 else if (plugin.templates() == null) send(sender, "template-failed"); else plugin.templates().command(sender, args);
             }
             case "visit" -> {
                 if (!(sender instanceof Player p)) { send(sender,"player-only"); return true; }
                 // only new visits are refused; /worlds leave and the visit timer keep working for players already inside
-                if (!Features.on(plugin.getConfig(), Features.TEMPLATES)) send(sender, Features.OFF);
+                if (!Features.on(plugin.owner().getConfig(), Features.TEMPLATES)) send(sender, Features.OFF);
                 else if (plugin.templates() == null) send(sender,"template-failed"); else plugin.templates().visit(p,args.length>1?args[1]:null);
             }
             case "leave" -> {
@@ -87,7 +87,14 @@ final class WorldsCommand {
                 if (plugin.templates() == null) send(sender,"template-failed"); else plugin.templates().leave(p);
             }
             case "menu" -> { if (sender instanceof Player p) plugin.menus().selector(p, 0); else send(sender, "player-only"); }
-            case "admin" -> { if (sender instanceof Player p) plugin.menus().admin(p, 0); else actions().list(sender); }
+            case "admin" -> {
+                if (sender instanceof Player p && args.length == 3 && args[1].equalsIgnoreCase("alerts")
+                        && List.of("all", "failures", "off").contains(args[2].toLowerCase(Locale.ROOT))) {
+                    plugin.resets().alerts(p, args[2].toLowerCase(Locale.ROOT));
+                    send(p, "reset-alerts", "value", args[2]);
+                } else if (sender instanceof Player p) plugin.menus().admin(p, 0);
+                else actions().list(sender);
+            }
             case "help" -> help(sender, label);
             case "tp" -> tp(sender, args);
             case "favorites" -> { if (sender instanceof Player p) plugin.menus().selector(p, 0, true); else send(sender, "player-only"); }
@@ -98,6 +105,13 @@ final class WorldsCommand {
             }
             case "arrival" -> {
                 if (!(sender instanceof Player p)) { send(sender, "player-only"); return true; }
+                if (args.length == 3 && args[1].equalsIgnoreCase("title") && List.of("on", "off").contains(args[2].toLowerCase(Locale.ROOT))) {
+                    var key = new org.bukkit.NamespacedKey(plugin.owner(), "hide_arrival_title");
+                    if (args[2].equalsIgnoreCase("on")) p.getPersistentDataContainer().remove(key);
+                    else p.getPersistentDataContainer().set(key, org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
+                    send(p, "title-preference", "value", args[2]);
+                    return true;
+                }
                 if (args.length != 2 || !List.of("spawn", "last").contains(args[1].toLowerCase(Locale.ROOT))) {
                     send(sender, "usage-arrival", "label", label);
                     return true;
@@ -112,23 +126,44 @@ final class WorldsCommand {
             }
             case "list" -> actions().list(sender);
             case "info" -> {
+                if ((args.length == 4 || args.length == 5 && args[4].equalsIgnoreCase("apply")) && args[2].equalsIgnoreCase("backups")) {
+                    actions().retention(sender, args[1], args[3], args.length == 5);
+                    return true;
+                }
                 WorldSettings w = args.length > 1 ? world(sender, args[1]) : sender instanceof Player p ? plugin.settings(p.getWorld()) : null;
                 if (w != null) actions().info(sender, w);
                 else if (args.length <= 1) send(sender, "usage-info", "label", label);
             }
-            case "groups" -> groups(sender);
+            case "groups" -> {
+                if (args.length > 1 && args[1].equalsIgnoreCase("preview")) previewGroups(sender, args);
+                else groups(sender);
+            }
             case "create" -> {
                 if (args.length < 2) {
                     if (sender instanceof Player p) plugin.menus().createDialog(p);
                     else send(sender, "usage-create", "label", label);
                     return true;
                 }
-                CreateRequest.Parsed parsed = CreateRequest.parse(args[1], Arrays.asList(args).subList(2, args.length), plugin.defaultGroup());
+                if (args.length == 3 && List.of("retry-nether", "retry-end").contains(args[2])) {
+                    WorldSettings parent = world(sender, args[1]);
+                    if (parent != null && actions().companion(sender, parent, args[2].equals("retry-nether") ? WorldKind.NETHER : WorldKind.END)) {
+                        boolean saved = plugin.saveRegistry();
+                        plugin.links().sync();
+                        send(sender, saved ? "loaded" : "save-retry", "world", args[2].equals("retry-nether") ? parent.nether : parent.end);
+                    }
+                    return true;
+                }
+                CreateRequest.Parsed parsed = CreateRequest.parse(args[1], Arrays.asList(args).subList(2, args.length), plugin.newGroup(args[1]));
                 if (parsed.error() != null) send(sender, parsed.error(), "token", parsed.token());
                 else actions().create(sender, parsed.request());
             }
             case "import" -> {
-                if (args.length < 2) actions().importList(sender);
+                if (args.length == 3 && args[2].startsWith("backup:")) {
+                    plugin.manager().restore(args[1], args[2].substring(7), problem -> {
+                        plugin.audit(sender, args[1], (problem == null ? "" : "FAILED ") + "/worlds " + String.join(" ", args));
+                        send(sender, problem == null ? "restored-world" : problem, "world", args[1]);
+                    });
+                } else if (args.length < 2) actions().importList(sender);
                 else actions().importWorld(sender, args[1], Arrays.asList(args).subList(2, args.length));
             }
             case "load" -> {
@@ -137,12 +172,29 @@ final class WorldsCommand {
                 if (w == null) return true;
                 if (WorldManager.loaded(w.name) != null) { send(sender, "already-loaded", "world", w.name); return true; }
                 WorldManager.Outcome outcome = plugin.manager().load(w);
-                if (outcome.world() != null) { plugin.saveRegistry(); plugin.links().sync(); send(sender, "loaded", "world", w.name); }
-                else send(sender, "create-failed", "world", w.name, "error", outcome.error());
+                if (outcome.world() != null) { plugin.links().sync(); boolean saved = plugin.saveRegistry(); if (saved) plugin.audit(sender, w.name, "/worlds load " + w.name); send(sender, saved ? "loaded" : "save-retry", "world", w.name); }
+                else {
+                    plugin.audit(sender, w.name, "FAILED /worlds load " + w.name);
+                    send(sender, "create-failed", "world", w.name, "error", plugin.loadDetail(sender, outcome.error()));
+                }
             }
             case "unload" -> {
-                if (args.length < 2) { send(sender, "usage-world", "label", label, "sub", sub); return true; }
+                if (args.length < 2 || args.length > 3 || args.length == 3 && !args[2].equalsIgnoreCase("confirm")) {
+                    send(sender, "usage-unload", "label", label);
+                    return true;
+                }
+                World loaded = WorldManager.loaded(args[1]);
+                int players = loaded == null ? 0 : loaded.getPlayers().size();
+                if (players > 0 && !WorldManager.serverWorld(loaded) && args.length == 2) {
+                    if (sender instanceof Player p) {
+                        plugin.dialogs().confirm(plugin.owner(), p, plugin.lang().plain(p, "page-unload"),
+                                plugin.lang().plain(p, "page-unload-players", "world", args[1], "players", players),
+                                () -> run(p, label, new String[]{"unload", args[1], "confirm"}), () -> {}, Player::isOnline);
+                    } else send(sender, "unload-confirm", "label", label, "world", args[1], "players", players);
+                    return true;
+                }
                 String problem = plugin.manager().unload(args[1]);
+                plugin.audit(sender, args[1], (problem == null ? "" : "FAILED ") + "/worlds unload " + args[1]);
                 send(sender, problem == null ? "unloaded" : problem, "world", args[1]);
             }
             case "delete" -> destructive(sender, args, label, true);
@@ -152,8 +204,13 @@ final class WorldsCommand {
                 send(sender, "cloning", "world", args[1], "target", args[2]);
                 boolean confirmed = args.length > 3 && args[3].equalsIgnoreCase("confirm");
                 String target = args[2].toLowerCase(Locale.ROOT);
-                plugin.manager().cloneWorld(args[1], target, confirmed, problem ->
-                        send(sender, problem == null ? "cloned" : problem, "world", cloneSubject(problem, args[1], target), "target", target, "label", label));
+                plugin.manager().cloneWorld(args[1], target, confirmed, problem -> {
+                    plugin.audit(sender, args[1], (problem == null ? "" : "FAILED ") + "/worlds clone " + args[1] + " " + target);
+                    send(sender, problem == null ? "cloned" : problem, "world", cloneSubject(problem, args[1], target), "target", target, "label", label);
+                    WorldSettings source = plugin.registry().get(args[1]);
+                    if (problem == null && sender instanceof Player && source != null && !source.reset.equals("off"))
+                        send(sender, "clone-reset", "schedule", source.reset, "world", target);
+                });
             }
             case "set" -> {
                 if (args.length < 3) { send(sender, "usage-set", "label", label); properties(sender); return true; }
@@ -183,12 +240,16 @@ final class WorldsCommand {
                 if (w == null) { send(sender, "unknown-world", "world", p.getWorld().getName()); return true; }
                 Location at = p.getLocation();
                 w.spawn = new WorldSettings.Spawn(at.getX(), at.getY(), at.getZ(), at.getYaw(), at.getPitch());
-                actions().changed(w, false);
+                if (!actions().changed(w)) { send(sender, "save-retry"); return true; }
+                plugin.audit(sender, w.name, "/worlds setspawn");
                 send(sender, "spawn-set", "world", w.name, "x", at.getBlockX(), "y", at.getBlockY(), "z", at.getBlockZ());
             }
             case "generators" -> generators(sender);
             case "reload" -> {
+                if (args.length == 2 && args[1].equalsIgnoreCase("retry-save") && plugin.unsavedRegistry() && !plugin.saveRegistry()) { send(sender, "save-retry"); return true; }
                 plugin.reload();
+                plugin.audit(sender, "", (plugin.unsavedRegistry() || plugin.registry().error() != null || plugin.configProblem() != null ? "FAILED " : "") + "/worlds reload");
+                if (plugin.unsavedRegistry()) { send(sender, "save-retry"); return true; }
                 if (plugin.configProblem() != null) send(sender, "config-broken", "file", "config.yml", "problem", plugin.configProblem());
                 if (plugin.registry().error() != null) send(sender, "registry-broken", "error", plugin.registry().error());
                 else if (plugin.configProblem() == null) send(sender, "reloaded", "count", plugin.registry().all().size());
@@ -197,7 +258,7 @@ final class WorldsCommand {
                 // "/worlds <world>" travels there
                 WorldSettings w = plugin.registry().get(args[0]);
                 if (w != null && sender instanceof Player p && sender.hasPermission("vystormworlds.use") && !w.hidden) {
-                    if (!Features.on(plugin.getConfig(), Features.SELECTOR)) send(sender, Features.OFF);
+                    if (!Features.on(plugin.owner().getConfig(), Features.SELECTOR)) send(sender, Features.OFF);
                     else actions().travel(p, w, true);
                 }
                 else help(sender, label);
@@ -218,7 +279,7 @@ final class WorldsCommand {
             case "menu", "spawn" -> List.of(Features.SELECTOR);
             case "tp" -> args.length > 2 ? List.of() : List.of(Features.SELECTOR);
             case "favorite", "favorites" -> List.of(Features.SELECTOR, Features.FAVORITES);
-            case "arrival" -> List.of("teleport.return-to-last-position");
+            case "arrival" -> args.length > 1 && args[1].equalsIgnoreCase("title") ? List.of() : List.of("teleport.return-to-last-position");
             default -> List.of();
         };
     }
@@ -229,7 +290,7 @@ final class WorldsCommand {
      */
     static boolean audited(String sub, String[] args) {
         if (sub.equals("tp")) return args.length > 2;
-        if (sub.equals("template")) return args.length > 1 && List.of("create", "open", "close").contains(args[1].toLowerCase(Locale.ROOT));
+        if (sub.equals("template")) return args.length > 1 && List.of("create", "open", "close", "duration", "retire").contains(args[1].toLowerCase(Locale.ROOT));
         if (sub.equals("create") || sub.equals("import") || sub.equals("set") || sub.equals("link") || sub.equals("clone")
                 || sub.equals("load") || sub.equals("unload")) return args.length > 1;
         // delete and regen are written when they really run (after the typed name), in Actions
@@ -245,7 +306,7 @@ final class WorldsCommand {
 
     /** Whether a subcommand's feature is switched off NOW (asked by Core at every completion; reload updates the config). */
     boolean offNow(String sub) {
-        for (String key : listingSwitches(sub)) if (!Features.on(plugin.getConfig(), key)) return true;
+        for (String key : listingSwitches(sub)) if (!Features.on(plugin.owner().getConfig(), key)) return true;
         return false;
     }
 
@@ -262,12 +323,14 @@ final class WorldsCommand {
         if (w == null) return;
         if (args.length > 2) {
             if (!sender.hasPermission("vystormworlds.admin")) { send(sender, "denied"); return; }
-            Player target = plugin.getServer().getPlayerExact(args[2]);
+            Player target = plugin.owner().getServer().getPlayerExact(args[2]);
             if (target == null) { send(sender, "player-offline", "player", args[2]); return; }
             World world = WorldManager.loaded(w.name);
             if (world == null) { send(sender, "not-loaded", "world", w.name); return; }
-            actions().go(target, w, world, false);
-            send(sender, "sent", "player", target.getName(), "world", w.name);
+            actions().go(target, w, world, false, ok -> {
+                plugin.audit(sender, w.name, (ok ? "" : "FAILED ") + "/worlds " + String.join(" ", args));
+                send(sender, ok ? "sent" : "send-failed", "player", target.getName(), "world", w.name);
+            });
             return;
         }
         if (!(sender instanceof Player p)) { send(sender, "player-only"); return; }
@@ -298,12 +361,25 @@ final class WorldsCommand {
         else actions().regenerate(sender, w.name, seed);
     }
 
+    private void previewGroups(CommandSender sender, String[] args) {
+        var before = plugin.rules().parts();
+        var after = java.util.EnumSet.noneOf(PlayerState.Part.class);
+        for (int i = 2; i < args.length; i++) {
+            var part = PlayerState.Part.parse(args[i]);
+            if (part == null) { send(sender, "bad-value", "key", "groups.separate", "value", args[i]); return; }
+            after.add(part);
+        }
+        send(sender, "group-preview", "parts", after.stream().map(PlayerState.Part::id).toList(),
+                "added", after.stream().filter(p -> !before.contains(p)).map(PlayerState.Part::id).toList(),
+                "removed", before.stream().filter(p -> !after.contains(p)).map(PlayerState.Part::id).toList());
+    }
+
     private void groups(CommandSender sender) {
         Map<String, List<String>> groups = new TreeMap<>();
         groups.computeIfAbsent(plugin.defaultGroup(), g -> new ArrayList<>());
         for (WorldSettings w : plugin.registry().all()) groups.computeIfAbsent(w.group, g -> new ArrayList<>()).add(w.name);
-        send(sender, plugin.getConfig().getBoolean("groups.enabled", true) ? "groups-header" : "groups-header-off",
-                "separate", String.join(", ", plugin.getConfig().getStringList("groups.separate")));
+        send(sender, plugin.owner().getConfig().getBoolean("groups.enabled", true) ? "groups-header" : "groups-header-off",
+                "separate", String.join(", ", plugin.owner().getConfig().getStringList("groups.separate")));
         for (var entry : groups.entrySet()) send(sender, "groups-entry", "group", entry.getKey(), "worlds", entry.getValue().isEmpty() ? "-" : String.join(", ", entry.getValue()));
     }
 
@@ -333,7 +409,23 @@ final class WorldsCommand {
             for (WorldSettings w : plugin.registry().all()) if (!w.hidden && WorldManager.loaded(w.name) != null) options.add(w.name);
         } else {
             String sub = args[0].toLowerCase(Locale.ROOT);
-            if (args.length == 2 && sub.equals("arrival")) return List.of("spawn", "last");
+            if (sub.equals("visit") && args.length == 2 && sender.hasPermission(USE_NODE) && plugin.templates() != null)
+                return plugin.templates().open().stream().map(WorldTemplate::id).toList();
+            if (sub.equals("template") && admin) {
+                if (args.length == 2) return List.of("list", "create", "open", "close");
+                String op = args[1].toLowerCase(Locale.ROOT);
+                if (args.length == 3 && plugin.templates() != null && List.of("open", "close").contains(op))
+                    return plugin.templates().all().stream().filter(t -> t.enabled() == op.equals("close")).map(WorldTemplate::id).toList();
+                if (op.equals("create")) return switch (args.length) {
+                    case 4 -> List.of("flat", "island");
+                    case 5 -> List.of("60", "120");
+                    case 6 -> List.of("locked", "kit");
+                    default -> List.of();
+                };
+            }
+            if (args.length == 3 && sub.equals("unload") && admin) return List.of("confirm");
+            if (args.length == 2 && sub.equals("arrival")) return List.of("spawn", "last", "title");
+            if (args.length == 3 && sub.equals("arrival") && args[1].equalsIgnoreCase("title")) return List.of("on", "off");
             if (args.length == 2 && sub.equals("favorite") && sender instanceof Player p && p.hasPermission("vystormworlds.use"))
                 return plugin.menus().selectable(p).stream().map(w -> w.name).toList();
             if (args.length == 2 && List.of("tp", "info", "load", "unload", "delete", "regen", "clone", "set", "edit", "settings", "link").contains(sub)) {
@@ -341,7 +433,7 @@ final class WorldsCommand {
             } else if (args.length == 2 && sub.equals("import") && admin) {
                 for (WorldPaths.Candidate c : plugin.manager().paths().candidates(plugin.usedNames())) options.add(c.name());
             } else if (args.length == 3 && sub.equals("tp") && admin) {
-                for (Player p : plugin.getServer().getOnlinePlayers()) options.add(p.getName());
+                for (Player p : plugin.owner().getServer().getOnlinePlayers()) options.add(p.getName());
             } else if (args.length == 3 && sub.equals("set") && admin) {
                 options.addAll(Properties.KEYS);
             } else if (args.length == 4 && sub.equals("set") && admin) {
@@ -362,7 +454,7 @@ final class WorldsCommand {
                 for (WorldKind kind : WorldKind.values()) options.add(kind.id());
                 options.addAll(List.of("seed:", "generator:", "biomes:", "structures:false", "group:" + plugin.defaultGroup()));
                 if (sub.equals("create")) options.addAll(List.of("with-nether", "with-end"));
-                if (sub.equals("create") && Features.on(plugin.getConfig(), Features.BUILD_HEIGHT)) options.addAll(List.of("min-y:-128", "height:512"));
+                if (sub.equals("create") && Features.on(plugin.owner().getConfig(), Features.BUILD_HEIGHT)) options.addAll(List.of("min-y:-128", "height:512"));
                 if (last.startsWith("generator:") || last.startsWith("gen:") || last.startsWith("biomes:")) {
                     String prefix = last.substring(0, last.indexOf(':') + 1);
                     for (Generators.Choice choice : plugin.manager().generators().choices()) options.add(prefix + choice.value());
@@ -379,13 +471,14 @@ final class WorldsCommand {
     /** English keyword values by subcommand and argument position (0 = the subcommand itself), localized in the lang files. */
     private static final Map<String, Map<Integer, List<String>>> KEYWORDS = Map.of(
             "arrival", Map.of(1, List.of("spawn", "last")),
+            "unload", Map.of(2, List.of("confirm")),
             "clone", Map.of(3, List.of("confirm")),
             "link", Map.of(2, List.of("nether", "end"), 3, List.of("none")),
             "regen", Map.of(2, List.of("same", "random")));
     private static final List<String> SUBS = List.of("menu", "tp", "spawn", "arrival", "favorite", "favorites", "admin", "list", "info", "groups", "create", "import", "load", "unload",
             "delete", "regen", "clone", "set", "edit", "settings", "setspawn", "link", "generators", "reload", "template", "visit", "leave");
     /** Subcommands the old executor ran without looking at further words. */
-    private static final List<String> NO_ARGS = List.of("menu", "spawn", "favorites", "admin", "list", "groups", "setspawn", "generators", "reload", "leave");
+    private static final List<String> NO_ARGS = List.of("menu", "spawn", "favorites", "list", "setspawn", "generators", "leave");
     private static final List<String> PLAYER_ONLY = List.of("menu", "spawn", "arrival", "favorite", "favorites", "edit", "settings", "setspawn", "visit", "leave");
 
     /**

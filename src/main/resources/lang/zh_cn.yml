@@ -60,8 +60,8 @@ toggle-off: "<red>关闭 <gray>- 点击开启"
 value-lore: "<gray>当前：<white>{value}\n<yellow>点击更改"
 cycle-lore: "<gray>当前：<white>{value}\n<yellow>左键：下一个，右键：上一个"
 
-help-player: "<gold>世界</gold> <gray>/{label} - 世界选择器 | /{label} tp WORLD | /{label} spawn | /{label} 抵达 出生点|上次"
-help-admin: "<gray>管理员：/{label} admin | list | info WORLD | create | import | load WORLD | unload WORLD | delete WORLD | regen WORLD | clone WORLD NEW | set WORLD PROPERTY VALUE | edit WORLD | link WORLD nether|end TARGET | groups | generators | reload"
+help-player: "<gold>世界</gold> <gray>/{label} - 世界选择器 | /{label} tp WORLD | /{label} spawn | /{label} 抵达 出生点|上次 | /{label} visit [名称] | /{label} leave"
+help-admin: "<gray>管理员：/{label} admin | list | info WORLD | create | import | load WORLD | unload WORLD [confirm] | delete WORLD | regen WORLD | clone WORLD NEW | set WORLD PROPERTY VALUE | edit WORLD | link WORLD nether|end TARGET | groups | generators | reload | /{label} template list|create|open|close"
 usage-info: "<gray>/{label} info WORLD"
 usage-create: "<gray>/{label} create NAME [normal|nether|end|flat|void|amplified|large-biomes] [seed:SEED] [generator:Plugin:id] [biomes:Plugin:id] [structures:false] [with-nether] [with-end] [group:GROUP] [min-y:-128 height:512]"
 usage-world: "<gray>/{label} {sub} WORLD"
@@ -120,7 +120,7 @@ no-safe-spot: "<red>在 {world} 的目标附近找不到安全位置。请让管
 teleported: "<green>欢迎来到 {world}"
 evacuated: "<yellow>{world} 已关闭，你已被移至主世界。"
 portal-unlinked: "<red>此世界没有为该传送门关联的维度。"
-sent: "<green>{player} 正在前往 {world}。"
+sent: "<green>{player} 已抵达 {world}。"
 
 group-switched: "<gray>物品栏组：<yellow>{group}"
 group-failed: "<red>无法将你的物品栏切换到此世界的组，因此未做任何更改。请告知管理员。"
@@ -399,7 +399,7 @@ commands:
         name: 卸载
         aliases: []
         description: "卸载一个世界"
-        usage: "世界"
+        usage: "世界 [confirm]"
       delete:
         name: 删除
         aliases: []
@@ -447,10 +447,12 @@ commands:
         name: 模板
         aliases: []
         description: "管理可重复使用的访问世界模板"
+        usage: "list | create 名称 flat|island SECONDS locked|kit | open 名称 | close 名称"
       visit:
         name: 访问
         aliases: []
         description: "访问模板世界或列出可用模板"
+        usage: "[名称]"
       leave:
         name: 离开
         aliases: []
@@ -534,6 +536,9 @@ panel-option-every-visit: "每次访问"
 panel-option-same: "相同种子"
 panel-option-random: "随机种子"
 features:
+  groups-new-family: "为新世界及其关联维度分配专属的共享组。"
+  entry-rules-allow-without-economy: "经济服务离线时允许进入收费世界。"
+  reset-notify-success: "计划重置成功后通知管理员。"
   management: "创建、导入、加载、卸载、复制、重新生成和删除世界"
   groups: "按世界组分开的物品栏"
   selector: "玩家的世界选择器和旅行命令"
@@ -549,7 +554,7 @@ features:
   build-height: "新世界的自定义建筑高度"
   admin-menu: "管理菜单、世界菜单和设置对话框"
   audit: "每个管理员操作一行，记录在 plugins/VystormWorlds/log（谁、何时、世界、确切命令）"
-  tutorial: "Core 主菜单中的教程；需要重启"
+  tutorial: "重新加载后在核心主菜单中显示教程。"
   autoload: "服务器启动时加载标记为 autoload 的世界"
   adopt-loaded-worlds: "添加已加载但不在 worlds.yml 中的世界"
   arrival-title: "到达时显示世界名称的标题"
@@ -602,6 +607,9 @@ w-border-center-desc: "边界中心：出生点或 X Z。"
 w-border-event-desc: "边界何时为活动缩小然后恢复。"
 panel-exact-price-desc: "输入任意大小的精确入场费。"
 feature-names:
+  groups-new-family: "每个新世界系列独立分组"
+  entry-rules-allow-without-economy: "无经济服务时的入场"
+  reset-notify-success: "重置通知"
   management: "世界管理"
   groups: "世界分组"
   selector: "世界选择器"
@@ -758,3 +766,42 @@ badge-price: "入场费"
 badge-limit: "人数上限"
 badge-reset: "重置"
 badge-height: "自定义高度"
+
+main-menu: "主菜单"
+page-previous: "上一页"
+create-biomes: "生物群系提供器（可选，Plugin[:id]）"
+send-failed: "无法将 {player} 传送至 {world}。"
+unload-confirm: "{world} 中有 {players} 名玩家。输入 /{label} unload {world} confirm 确认卸载。"
+panel-hub: "中心菜单"
+usage-unload: "<gray>/{label} unload 世界 [confirm]"
+clone-height: "无法复制自定义高度的世界。"
+height-companions: "请在重启后单独创建关联维度。"
+save-retry: "世界设置已在内存中生效，但保存失败。请检查控制台并在重启前重新应用。 /worlds reload retry-save"
+group-first: "已分组的物品仍在 {group} 组，返回该组的世界即可使用。"
+visit-warning: "将在 {seconds} 秒后返回。"
+clone-reset: "自动重置已关闭。启用命令：/worlds set {world} reset {schedule}"
+title-preference: "抵达标题：{value}"
+border-location: "边界中心：{x}，{z}。收缩将在 {minutes} 分钟后结束，{restore} 分钟后开始恢复。"
+try-spawn: "你在 {world} 的上次位置不安全。前往该世界的出生点？"
+economy-offline: "入场费 {price}。经济服务不可用。"
+return-copy: "{world} 已重新开放。要返回之前的位置吗？"
+regen-failed: "无法归档 {world} 的地形。加载前请检查服务器日志。"
+template-limit: "八个模板名额已用完。移除模板：/worlds template retire 名称。"
+template-in-use: "模板已更改或仍有访客，请稍后重试。"
+retire-template: "移除模板 {template}？"
+template-retired: "已移除模板 {template}。"
+reset-maintenance: "重置后必须重启。请在 worlds.yml 的世界条目中将 reset.maintenance-window 设为 true，然后重新加载。"
+restore-refused: "恢复被拒绝。请检查备份名称、元数据、世界名称和控制台。"
+restored-world: "已恢复 {world}。使用 /worlds load {world} 加载。"
+backup-preview: "所有备份：{size}。为 {world} 选定的删除备份：{names}"
+backup-pruned: "已移除 {count} 个删除备份。"
+backup-confirm: "输入 {world} 以删除预览中列出的备份。"
+backup-error: "{world} 的备份维护失败。请检查控制台。"
+portal-approved: "请在一分钟内再次使用传送门，按已确认的价格进入 {world}。"
+load-generator-detail: "请检查生成器、生物群系提供程序及其启动配置。"
+load-height-detail: "请确认服务器支持自定义高度，并在安装该世界的维度数据包后重启。"
+load-log-detail: "请查看服务器日志了解原因。"
+group-preview: "建议分隔：{parts}。新增分隔：{added}。改为共享：{removed}。已有快照将保留。"
+backup-kept: "已启用备份。"
+backup-skipped: "备份已关闭，不会保留恢复副本。"
+reset-alerts: "计划重置通知：{value}"

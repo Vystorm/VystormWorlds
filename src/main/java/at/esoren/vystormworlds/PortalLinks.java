@@ -18,27 +18,34 @@ import org.bukkit.plugin.Plugin;
  * Also tells VystormPortals (if installed) which worlds belong together, so its portal previews match.
  */
 final class PortalLinks {
-    private final WorldsPlugin plugin;
+    private final FullMode plugin;
+    private final java.util.Map<String, Object> originals = new java.util.HashMap<>();
+    private final java.util.Map<String, String> synced = new java.util.HashMap<>();
 
-    PortalLinks(WorldsPlugin plugin) { this.plugin = plugin; }
+    PortalLinks(FullMode plugin) { this.plugin = plugin; }
 
     /** The linked world for a portal of the given dimension, or null if unlinked. */
     World target(World source, World.Environment portal) {
+        String name = targetName(source, portal);
+        return name == null ? null : WorldManager.loaded(name);
+    }
+
+    private String targetName(World source, World.Environment portal) {
         WorldSettings self = plugin.settings(source);
         if (self == null) return null;
         WorldSettings family = plugin.registry().family(self.name);
         if (family == null) return null;
         String name;
         if (source.getEnvironment() == World.Environment.NORMAL) {
-            name = portal == World.Environment.NETHER ? link(family.nether, family.name + "_nether") : link(family.end, family.name + "_the_end");
+            name = portal == World.Environment.NETHER ? link(family.netherDisabled, family.nether, family.name + "_nether") : link(family.endDisabled, family.end, family.name + "_the_end");
         } else if (source.getEnvironment() == portal) {
             name = family == self ? null : family.name;      // portal of the same kind leads home
         } else if (source.getEnvironment() == World.Environment.THE_END && portal == World.Environment.NETHER) {
             name = null;
         } else {
-            name = family == self ? null : portal == World.Environment.NETHER ? link(family.nether, family.name + "_nether") : link(family.end, family.name + "_the_end");
+            name = family == self ? null : portal == World.Environment.NETHER ? link(family.netherDisabled, family.nether, family.name + "_nether") : link(family.endDisabled, family.end, family.name + "_the_end");
         }
-        return name == null ? null : WorldManager.loaded(name);
+        return name;
     }
 
     private static World.Environment portalKind(EntityPortalEvent event) {
@@ -58,7 +65,8 @@ final class PortalLinks {
         return null;
     }
 
-    private String link(String explicit, String convention) {
+    private String link(boolean disabled, String explicit, String convention) {
+        if (disabled) return null;
         if (!explicit.isBlank()) return explicit;
         return plugin.registry().contains(convention) ? convention : null;
     }
@@ -72,22 +80,22 @@ final class PortalLinks {
      * priority (NORMAL) as before. Neither sees a cancelled event.
      */
     void handleSharedEvents(EventStages stages) {
-        stages.handle(plugin, PlayerPortalEvent.class, EventStage.ADJUST, this::playerPortal);
-        stages.handle(plugin, EntityPortalEvent.class, EventStage.ADJUST, this::entityPortal);
+        stages.handle(plugin.owner(), PlayerPortalEvent.class, EventStage.ADJUST, this::playerPortal);
+        stages.handle(plugin.owner(), EntityPortalEvent.class, EventStage.ADJUST, this::entityPortal);
     }
 
     /** Stage ADJUST, registered in {@link #handleSharedEvents}. */
     public void playerPortal(PlayerPortalEvent event) {
         World from = event.getFrom().getWorld();
         // portals.enabled false (1.17.0): every portal works as in vanilla
-        if (from == null || !Features.on(plugin.getConfig(), Features.PORTALS) || plugin.rules().coreWorld(from) || WorldManager.serverWorld(from)) return;
+        if (from == null || !Features.on(plugin.owner().getConfig(), Features.PORTALS) || plugin.rules().coreWorld(from) || WorldManager.serverWorld(from)) return;
         if (event.getCause() == PlayerTeleportEvent.TeleportCause.NETHER_PORTAL) {
             World target = target(from, World.Environment.NETHER);
-            if (target == null) { blockIfWanted(event, from); return; }
+            if (target == null) { blockIfWanted(event, from, World.Environment.NETHER); return; }
             event.setTo(scaled(event.getFrom(), target));
         } else if (event.getCause() == PlayerTeleportEvent.TeleportCause.END_PORTAL) {
             World target = target(from, World.Environment.THE_END);
-            if (target == null) { blockIfWanted(event, from); return; }
+            if (target == null) { blockIfWanted(event, from, World.Environment.THE_END); return; }
             event.setTo(endArrival(event.getPlayer(), target));
         }
     }
@@ -95,19 +103,25 @@ final class PortalLinks {
     /** Stage ADJUST, registered in {@link #handleSharedEvents}. */
     public void entityPortal(EntityPortalEvent event) {
         World from = event.getFrom().getWorld();
-        if (from == null || !Features.on(plugin.getConfig(), Features.PORTALS) || plugin.rules().coreWorld(from) || WorldManager.serverWorld(from) || event.getTo() == null) return;
+        if (from == null || !Features.on(plugin.owner().getConfig(), Features.PORTALS) || plugin.rules().coreWorld(from) || WorldManager.serverWorld(from) || event.getTo() == null) return;
         World.Environment portal = portalKind(event);
         if (portal == null) return;
         World target = target(from, portal);
         if (target == null) {
-            if (managed(from) && "block".equalsIgnoreCase(plugin.getConfig().getString("portals.unlinked", "vanilla"))) event.setCancelled(true);
+            if (targetName(from, portal) != null || managed(from) && "block".equalsIgnoreCase(plugin.owner().getConfig().getString("portals.unlinked", "vanilla"))) event.setCancelled(true);
             return;
         }
         event.setTo(portal == World.Environment.NETHER ? scaled(event.getFrom(), target) : endArrival(null, target));
     }
 
-    private void blockIfWanted(PlayerPortalEvent event, World from) {
-        if (!managed(from) || !"block".equalsIgnoreCase(plugin.getConfig().getString("portals.unlinked", "vanilla"))) return;
+    private void blockIfWanted(PlayerPortalEvent event, World from, World.Environment portal) {
+        String destination = targetName(from, portal);
+        if (destination != null) {
+            event.setCancelled(true);
+            plugin.lang().send(event.getPlayer(), "not-loaded", "world", destination);
+            return;
+        }
+        if (!managed(from) || !"block".equalsIgnoreCase(plugin.owner().getConfig().getString("portals.unlinked", "vanilla"))) return;
         event.setCancelled(true);
         plugin.lang().actionBar(event.getPlayer(), "portal-unlinked");
     }
@@ -116,7 +130,7 @@ final class PortalLinks {
         double factor = scale(from.getWorld()) / scale(target);
         double x = from.getX() * factor, z = from.getZ() * factor;
         var border = target.getWorldBorder();
-        double half = border.getSize() / 2 - 16;
+        double half = Math.max(0, border.getSize() / 2 - 16);
         x = Math.clamp(x, border.getCenter().getX() - half, border.getCenter().getX() + half);
         z = Math.clamp(z, border.getCenter().getZ() - half, border.getCenter().getZ() + half);
         double y = Math.clamp(from.getY(), target.getMinHeight() + 1, (target.getEnvironment() == World.Environment.NETHER ? 120 : target.getMaxHeight() - 2));
@@ -133,7 +147,7 @@ final class PortalLinks {
                     target.getBlockAt(x, 48, z).setType(Material.OBSIDIAN);
                     for (int y = 49; y <= 51; y++) target.getBlockAt(x, y, z).setType(Material.AIR);
                 }
-            } catch (RuntimeException failure) { plugin.getLogger().log(Level.FINE, "End platform", failure); }
+            } catch (RuntimeException failure) { plugin.owner().getLogger().log(Level.FINE, "End platform", failure); }
             return new Location(target, 100.5, 49, 0.5, 90f, 0f);
         }
         if (player != null) {
@@ -144,27 +158,39 @@ final class PortalLinks {
     }
 
     /** Writes the family links into VystormPortals' in-memory config (its previews read them live). Not saved. */
-    void sync() {
-        if (!plugin.getConfig().getBoolean("portals.sync-vystorm-portals", true)) return;
-        Plugin portals = plugin.getServer().getPluginManager().getPlugin("VystormPortals");
+    void sync() { sync(plugin.owner().getConfig().getBoolean("portals.sync-vystorm-portals", true)); }
+
+    void sync(boolean enabled) {
+        if (!enabled && synced.isEmpty()) return;
+        Plugin portals = plugin.owner().getServer().getPluginManager().getPlugin("VystormPortals");
         if (portals == null || !portals.isEnabled()) return;
         try {
             var config = portals.getConfig();
+            for (var entry : synced.entrySet()) {
+                if (entry.getValue().equals(config.getString(entry.getKey()))) config.set(entry.getKey(), originals.get(entry.getKey()));
+            }
+            synced.clear();
+            originals.clear();
+            if (!enabled) return;
             for (WorldSettings w : plugin.registry().all()) {
                 World world = WorldManager.loaded(w.name);
                 if (world == null || world.getEnvironment() != World.Environment.NORMAL) continue;
                 World nether = target(world, World.Environment.NETHER), end = target(world, World.Environment.THE_END);
                 if (nether != null) {
-                    config.set("world-links." + world.getUID() + ".nether", nether.getName());
-                    config.set("world-links." + nether.getUID() + ".overworld", world.getName());
+                    synced.put("world-links." + world.getUID() + ".nether", nether.getName());
+                    synced.put("world-links." + nether.getUID() + ".overworld", world.getName());
                 }
                 if (end != null) {
-                    config.set("world-links." + world.getUID() + ".end", end.getName());
-                    config.set("world-links." + end.getUID() + ".overworld", world.getName());
+                    synced.put("world-links." + world.getUID() + ".end", end.getName());
+                    synced.put("world-links." + end.getUID() + ".overworld", world.getName());
                 }
             }
+            synced.forEach((key, value) -> {
+                originals.put(key, config.get(key));
+                config.set(key, value);
+            });
         } catch (RuntimeException | LinkageError failure) {
-            plugin.getLogger().log(Level.FINE, "VystormPortals link sync skipped", failure);
+            plugin.owner().getLogger().log(Level.FINE, "VystormPortals link sync skipped", failure);
         }
     }
 }

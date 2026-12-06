@@ -45,19 +45,20 @@ class TemplateVisitsTest {
     @Test void ownedVisitsUseDurableCoreInventoryAndRetryCancelledTimeoutWithoutRestoringInside() throws Exception {
         WorldTemplate template=new WorldTemplate("island","island",10,"kit",true);
         new TemplateStore(dir.resolve("templates.yml"), Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT).put(template);
-        WorldsPlugin plugin=mock(WorldsPlugin.class);when(plugin.core()).thenReturn(TestCore.api());Lang lang=mock(Lang.class);Server server=mock(Server.class);
-        when(plugin.getDataFolder()).thenReturn(dir.toFile());when(plugin.lang()).thenReturn(lang);when(plugin.getServer()).thenReturn(server);
+        FullMode plugin=TestCore.worlds();when(plugin.core()).thenReturn(TestCore.api());Lang lang=mock(Lang.class);Server server=mock(Server.class);
+        when(plugin.owner().getDataFolder()).thenReturn(dir.toFile());when(plugin.lang()).thenReturn(lang);when(plugin.owner().getServer()).thenReturn(server);
         Player player=mock(Player.class);UUID id=UUID.randomUUID();when(player.getUniqueId()).thenReturn(id);
         when(player.hasPermission("vystormworlds.use")).thenReturn(true);when(player.isOnline()).thenReturn(true);when(server.getPlayer(id)).thenReturn(player);
         VisitService visits=mock(VisitService.class);ManagedWorld managed=mock(ManagedWorld.class);World world=mock(World.class);
-        when(managed.owner()).thenReturn(plugin);when(managed.world()).thenReturn(world);when(visits.enter(eq(player),eq(template.worldId()),any())).thenReturn(VisitResult.OK);
+        doReturn(plugin.owner()).when(managed).owner();when(managed.world()).thenReturn(world);when(visits.enter(eq(player),eq(template.worldId()),any())).thenReturn(VisitResult.OK);
         AtomicLong clock=new AtomicLong(1_000);TemplateVisits service=new TemplateVisits(plugin,clock::get);
         try(var api=mockStatic(ManagedWorlds.class)){
             api.when(ManagedWorlds::visits).thenReturn(visits);api.when(()->ManagedWorlds.get(template.worldId())).thenReturn(Optional.of(managed));
             service.visit(player,"island");verify(visits).enter(eq(player),eq(template.worldId()),any());
             Visit visit=mock(Visit.class);when(visit.player()).thenReturn(id);when(visit.worldId()).thenReturn(template.worldId());
             when(visit.phase()).thenReturn(Visit.Phase.ACTIVE);when(visit.startedAt()).thenReturn(1_000L);when(visits.visits(template.worldId())).thenReturn(List.of(visit));
-            clock.set(10_999);service.tick();verify(visits,never()).exit(any(),any());
+            clock.set(10_999);service.tick();service.tick();verify(visits,never()).exit(any(),any());
+            verify(lang, times(1)).send(player, "visit-warning", "seconds", 1L);
             clock.set(11_000);service.tick();service.tick();verify(visits,times(2)).exit(player,ExitReason.PLUGIN);
             verify(lang,times(1)).send(player,"template-timeout");verify(player,never()).getInventory();
             when(visits.hasSnapshot(id)).thenReturn(true);service.visit(player,"island");verify(visits,times(1)).enter(any(),any(),any());
@@ -70,7 +71,7 @@ class TemplateVisitsTest {
     }
     @Test void closeSurvivesRestartAndPermissionDenialCannotChangeTemplate() throws Exception {
         WorldTemplate template=new WorldTemplate("island","island",10,"locked",true);new TemplateStore(dir.resolve("templates.yml"), Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT).put(template);
-        WorldsPlugin plugin=mock(WorldsPlugin.class);when(plugin.core()).thenReturn(TestCore.api());when(plugin.getDataFolder()).thenReturn(dir.toFile());when(plugin.lang()).thenReturn(mock(Lang.class));
+        FullMode plugin=TestCore.worlds();when(plugin.core()).thenReturn(TestCore.api());when(plugin.owner().getDataFolder()).thenReturn(dir.toFile());when(plugin.lang()).thenReturn(mock(Lang.class));
         Player player=mock(Player.class);TemplateVisits service=new TemplateVisits(plugin);
         service.command(player,new String[]{"template","close","island"});assertTrue(new TemplateStore(dir.resolve("templates.yml"), Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT).get("island").enabled());
         when(player.hasPermission("vystormworlds.admin")).thenReturn(true);service.command(player,new String[]{"template","close","island"});

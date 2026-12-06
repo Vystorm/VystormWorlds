@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -32,7 +35,7 @@ import org.junit.jupiter.api.Test;
 
 /** The teleport and portal handlers, called by Vystorm Core's real stage dispatcher next to a second plugin. */
 class SharedEventStagesTest {
-    private final WorldsPlugin plugin = mock(WorldsPlugin.class);
+    private final FullMode plugin = TestCore.worlds();
     private final Lang lang = mock(Lang.class);
     private final Plugin other = EventStageTesting.plugin("AnotherPlugin");
     private final Player player = mock(Player.class);
@@ -44,11 +47,11 @@ class SharedEventStagesTest {
 
     @BeforeEach
     void setUp() {
-        when(plugin.getName()).thenReturn("VystormWorlds");
-        when(plugin.isEnabled()).thenReturn(true);
-        if (!Boolean.getBoolean("paper1206")) when(plugin.namespace()).thenReturn("vystormworlds");
+        when(plugin.owner().getName()).thenReturn("VystormWorlds");
+        when(plugin.owner().isEnabled()).thenReturn(true);
+        if (!Boolean.getBoolean("paper1206")) when(plugin.owner().namespace()).thenReturn("vystormworlds");
         when(plugin.lang()).thenReturn(lang);
-        when(plugin.getConfig()).thenReturn(config);
+        when(plugin.owner().getConfig()).thenReturn(config);
         when(plugin.registry()).thenReturn(mock(WorldRegistry.class));
         when(plugin.settings(arena)).thenReturn(settings);
         when(arena.getPlayers()).thenReturn(List.of());
@@ -99,6 +102,62 @@ class SharedEventStagesTest {
         assertTrue(stages.fire(intoArena()).isCancelled());
 
         org.mockito.Mockito.verifyNoInteractions(lang);
+    }
+
+    @Test
+    void failedInventoryArrivalNeverCommitsFeeOrUnlock() {
+        PlayerRules checked = spy(rules);
+        when(plugin.teleports()).thenReturn(mock(Teleports.class));
+        settings.price = 10;
+        when(player.getWorld()).thenReturn(arena);
+        doReturn(false).when(checked).arrive(player);
+        try (var money = mockStatic(Money.class)) {
+            money.when(Money::available).thenReturn(true);
+            money.when(() -> Money.has(player, 10)).thenReturn(true);
+            checked.entered(intoArena());
+            checked.changedWorld(new org.bukkit.event.player.PlayerChangedWorldEvent(player, home));
+            money.verify(() -> Money.withdraw(player, 10), never());
+            verify(checked, never()).unlock(any(), anyString());
+        }
+    }
+
+    @Test
+    void unavailableConfiguredLinkBlocksEvenWithVanillaUnlinkedPolicy() {
+        var parent = new WorldSettings("home");
+        parent.nether = "closed_nether";
+        when(plugin.settings(home)).thenReturn(parent);
+        when(plugin.registry().family("home")).thenReturn(parent);
+        when(home.getEnvironment()).thenReturn(World.Environment.NORMAL);
+        PlayerPortalEvent event = mock(PlayerPortalEvent.class);
+        when(event.getFrom()).thenReturn(new Location(home, 0, 64, 0));
+        when(event.getPlayer()).thenReturn(player);
+        when(event.getCause()).thenReturn(TeleportCause.NETHER_PORTAL);
+        try (var manager = mockStatic(WorldManager.class)) {
+            new PortalLinks(plugin).playerPortal(event);
+            verify(event).setCancelled(true);
+            verify(lang).send(player, "not-loaded", "world", "closed_nether");
+            verify(event, never()).setTo(any());
+        }
+    }
+
+    @Test
+    void priceIncreaseDuringLandingCancelsTheTeleportBeforeWithdrawal() {
+        var into = intoArena();
+        var spot = into.getTo();
+        Runnable retry = () -> {};
+        when(plugin.tasks()).thenReturn(mock(Vystorm.vystorm_core.schedule.TaskGroup.class));
+        settings.price = 10;
+        try (var money = mockStatic(Money.class)) {
+            money.when(Money::available).thenReturn(true);
+            money.when(() -> Money.has(player, 10)).thenReturn(true);
+            when(player.teleport(spot, TeleportCause.PLUGIN)).thenAnswer(call -> {
+                rules.entered(into);
+                return !into.isCancelled();
+            });
+            assertFalse(rules.quotedTeleport(player, spot, 5, retry));
+            money.verify(() -> Money.withdraw(player, 10), never());
+            verify(plugin.tasks()).now(retry);
+        }
     }
 
     @Test

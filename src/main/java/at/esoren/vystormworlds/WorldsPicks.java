@@ -35,7 +35,7 @@ final class WorldsPicks {
     private WorldsPicks() {}
 
     /** Core's pickers are switched on ({@code pickers.enabled}). */
-    static boolean available(WorldsPlugin plugin) { return plugin.core().gui().pickers().available(); }
+    static boolean available(FullMode plugin) { return plugin.core().gui().pickers().available(); }
 
     /** A chest fallback that gets the panel argument and the context (kept as Object by the chest code). */
     @FunctionalInterface interface Chest { void open(Player player, String arg, Object ctx); }
@@ -56,7 +56,7 @@ final class WorldsPicks {
     }
 
     private static PickReturn back(WorldMenu menu, String world, Object ctx) {
-        return ctx instanceof FallbackContext c ? PickReturn.panel(c) : PickReturn.panel(menu.plugin(), WorldPanelMenus.PAGE, world);
+        return ctx instanceof FallbackContext c ? PickReturn.panel(c) : PickReturn.panel(menu.plugin().owner(), WorldPanelMenus.PAGE, world);
     }
 
     // ------------------------------------------------------------------ send players into the world
@@ -66,7 +66,7 @@ final class WorldsPicks {
     }
 
     static void send(WorldMenu menu, Player player, String world, Object ctx) {
-        menu.plugin().core().gui().pickers().players(menu.plugin(), player, sendPick(menu, world), back(menu, world, ctx));
+        menu.plugin().core().gui().pickers().players(menu.plugin().owner(), player, sendPick(menu, world), back(menu, world, ctx));
     }
 
     private static PlayerPick sendPick(WorldMenu menu, String world) {
@@ -93,7 +93,7 @@ final class WorldsPicks {
         return WorldPick.builder(lang.ref(title)).subtitle(lang.ref(title + "-desc")).target(kind).reach(32)
                 .worlds(w -> w.getName().equalsIgnoreCase(world))
                 .onPick((viewer, c) -> {
-                    World w = menu.plugin().getServer().getWorld(c.target().world());
+                    World w = menu.plugin().owner().getServer().getWorld(c.target().world());
                     if (w == null) return Result.error(lang.plain(viewer, "stand-in-world", "world", world));
                     Location at = switch (c.target()) {
                         case Picked.Position p -> new Location(w, p.at().x(), p.at().y(), p.at().z(), p.yaw(), p.pitch());
@@ -112,7 +112,7 @@ final class WorldsPicks {
     }
 
     static void spawn(WorldMenu menu, Player player, String world, Object ctx) {
-        menu.plugin().core().gui().pickers().world(menu.plugin(), player,
+        menu.plugin().core().gui().pickers().world(menu.plugin().owner(), player,
                 spot(menu, world, "page-spawn-pick", PickKind.POSITION, (p, at, s) -> menu.spawnAt(p, world, at)), back(menu, world, ctx));
     }
 
@@ -128,7 +128,7 @@ final class WorldsPicks {
 
     /** The border centre from a picked block in the chest: saved at once, as every chest click. */
     static void center(WorldMenu menu, Player player, String world, Object ctx) {
-        menu.plugin().core().gui().pickers().world(menu.plugin(), player, spot(menu, world, "page-center-pick", PickKind.BLOCK,
+        menu.plugin().core().gui().pickers().world(menu.plugin().owner(), player, spot(menu, world, "page-center-pick", PickKind.BLOCK,
                 (p, at, s) -> menu.setNow(p, world, "border-center", WorldMenu.center(at.getX(), at.getZ()))), back(menu, world, ctx));
     }
 

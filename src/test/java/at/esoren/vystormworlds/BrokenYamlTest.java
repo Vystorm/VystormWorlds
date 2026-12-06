@@ -18,17 +18,17 @@ class BrokenYamlTest {
     private static final String BROKEN = "# my worlds\nselector:\n  enabled: false\nthis line has no colon\nteleport:\n  enabled: true\n";
     @TempDir Path dir;
 
-    private WorldsPlugin plugin(AtomicReference<FileConfiguration> config) throws Exception {
-        WorldsPlugin plugin = mock(WorldsPlugin.class, CALLS_REAL_METHODS);
+    private FullMode plugin(AtomicReference<FileConfiguration> config) throws Exception {
+        FullMode plugin = new FullMode(mock(org.bukkit.plugin.java.JavaPlugin.class));
         File configFile = dir.resolve("config.yml").toFile();
-        doReturn(dir.toFile()).when(plugin).getDataFolder();
-        doReturn(Logger.getLogger("BrokenYamlTest")).when(plugin).getLogger();
-        doAnswer(call -> config.get()).when(plugin).getConfig();
-        doAnswer(call -> { config.set(bukkitLoad(configFile)); return null; }).when(plugin).reloadConfig();
-        doAnswer(call -> { config.get().save(configFile); return null; }).when(plugin).saveConfig();
+        doReturn(dir.toFile()).when(plugin.owner()).getDataFolder();
+        doReturn(Logger.getLogger("BrokenYamlTest")).when(plugin.owner()).getLogger();
+        doAnswer(call -> config.get()).when(plugin.owner()).getConfig();
+        doAnswer(call -> { config.set(bukkitLoad(configFile)); return null; }).when(plugin.owner()).reloadConfig();
+        doAnswer(call -> { config.get().save(configFile); return null; }).when(plugin.owner()).saveConfig();
         WorldRegistry registry = mock(WorldRegistry.class);
         when(registry.load()).thenReturn(true);
-        var field = WorldsPlugin.class.getDeclaredField("registry");
+        var field = FullMode.class.getDeclaredField("registry");
         field.setAccessible(true);
         field.set(plugin, registry);
         return plugin;
@@ -43,9 +43,9 @@ class BrokenYamlTest {
 
     @Test void givenABrokenConfig_whenTheStartReadsIt_thenTheFileIsByteIdentical() throws Exception {
         Path config = Files.writeString(dir.resolve("config.yml"), BROKEN);
-        WorldsPlugin plugin = plugin(new AtomicReference<>(new YamlConfiguration()));
+        FullMode plugin = plugin(new AtomicReference<>(new YamlConfiguration()));
         assertFalse(plugin.readConfig());
-        verify(plugin, never()).saveConfig();
+        verify(plugin.owner(), never()).saveConfig();
         assertArrayEquals(BROKEN.getBytes(), Files.readAllBytes(config));
     }
 
@@ -53,11 +53,11 @@ class BrokenYamlTest {
         Path config = Files.writeString(dir.resolve("config.yml"), BROKEN);
         YamlConfiguration good = new YamlConfiguration();
         good.set(Features.FAVORITES, false);
-        WorldsPlugin plugin = plugin(new AtomicReference<>(good));
+        FullMode plugin = plugin(new AtomicReference<>(good));
         plugin.reload();
         assertArrayEquals(BROKEN.getBytes(), Files.readAllBytes(config));
-        verify(plugin, never()).reloadConfig();
-        assertFalse(plugin.getConfig().getBoolean(Features.FAVORITES, true), "last good settings");
+        verify(plugin.owner(), never()).reloadConfig();
+        assertFalse(plugin.owner().getConfig().getBoolean(Features.FAVORITES, true), "last good settings");
         assertEquals("line 5, column 1: could not find expected ':'", plugin.configProblem());
     }
 }

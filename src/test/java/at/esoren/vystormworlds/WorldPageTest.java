@@ -175,6 +175,8 @@ class WorldPageTest {
         var templates = PanelTesting.render(AdminPages.templates(context("en"), List.of(new AdminPages.Template("meadow", "flat", 120, "kit", true),
                 new AdminPages.Template("isle", "island", 60, "locked", false)), true, admin));
         assertNotNull(PanelTesting.find(templates, "template-table/meadow/toggle-meadow"));
+        assertNotNull(PanelTesting.find(templates, "template-table/meadow/duration-meadow"));
+        assertNotNull(PanelTesting.find(templates, "template-table/meadow/retire-meadow"));
         assertTrue(templates.toString().contains("Close") && templates.toString().contains("Open"));
         assertNotNull(PanelTesting.find(templates, "template-form"));
     }

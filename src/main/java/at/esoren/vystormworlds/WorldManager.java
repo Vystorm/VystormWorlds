@@ -34,14 +34,14 @@ import org.bukkit.generator.ChunkGenerator;
  * thread; file copies and deletions run asynchronously while the world is unloaded and marked busy.
  */
 final class WorldManager {
-    private final WorldsPlugin plugin;
+    private final FullMode plugin;
     private final WorldPaths paths;
     private final Generators generators;
     private final Map<String, String> loadErrors = new HashMap<>();
     private final Set<String> busy = new HashSet<>();
     private final Set<java.util.UUID> spawnPending = new HashSet<>();
 
-    WorldManager(WorldsPlugin plugin, WorldPaths paths, Generators generators) {
+    WorldManager(FullMode plugin, WorldPaths paths, Generators generators) {
         this.plugin = plugin;
         this.paths = paths;
         this.generators = generators;
@@ -55,6 +55,10 @@ final class WorldManager {
     String loadError(String name) { return loadErrors.get(WorldRegistry.key(name)); }
 
     void clearLoadError(String name) { loadErrors.remove(WorldRegistry.key(name)); }
+
+    boolean holdBackups(String name) { return busy.add(WorldRegistry.key(name)); }
+
+    void releaseBackups(String name) { busy.remove(WorldRegistry.key(name)); }
 
     boolean busy(String name) { return busy.contains(WorldRegistry.key(name)); }
 
@@ -101,7 +105,10 @@ final class WorldManager {
     // ------------------------------------------------------------------ load
 
     record Outcome(World world, String error) {
-        static Outcome fail(String error) { return new Outcome(null, error); }
+        static Outcome fail(String error) {
+            java.util.logging.Logger.getLogger("VystormWorlds").warning("World operation failed: " + error);
+            return new Outcome(null, error);
+        }
     }
 
     /** Loads the world (or returns it if loaded) and applies its properties. Never falls back to vanilla terrain. */
@@ -115,6 +122,11 @@ final class WorldManager {
         World existing = loaded(w.name);
         if (existing != null) { apply(existing, w); loadErrors.remove(WorldRegistry.key(w.name)); return new Outcome(existing, null); }
         if (busy(w.name)) return Outcome.fail("busy");
+        if (Files.exists(folder(w.name).resolve(WorldPaths.RESET_MARKER))) {
+            String reason = "Unfinished terrain archive. Check the reset marker and backup before loading " + w.name;
+            loadErrors.put(WorldRegistry.key(w.name), reason);
+            return Outcome.fail(reason);
+        }
         if (w.customHeight()) {
             // created by the server from the data pack while it starts; never create it here with the vanilla height
             String reason = "custom build height: created by the server on the next restart";
@@ -127,7 +139,7 @@ final class WorldManager {
             Generators.Resolved resolved = generators.resolve(w.generator, w.biomeProvider, w.name);
             if (resolved.failed()) {
                 loadErrors.put(WorldRegistry.key(w.name), resolved.error());
-                plugin.getLogger().warning("World " + w.name + " not loaded: " + resolved.error() + ". It stays unloaded so it is not generated with the wrong terrain.");
+                plugin.owner().getLogger().warning("World " + w.name + " not loaded: " + resolved.error() + ". It stays unloaded so it is not generated with the wrong terrain.");
                 return Outcome.fail(resolved.error());
             }
             generator = resolved.generator();
@@ -155,7 +167,7 @@ final class WorldManager {
         try {
             world = creator.createWorld();
         } catch (RuntimeException failure) {
-            plugin.getLogger().log(Level.WARNING, "World " + w.name + " could not be loaded", failure);
+            plugin.owner().getLogger().log(Level.WARNING, "World " + w.name + " could not be loaded", failure);
             loadErrors.put(WorldRegistry.key(w.name), String.valueOf(failure.getMessage()));
             return Outcome.fail(String.valueOf(failure.getMessage()));
         }
@@ -190,35 +202,39 @@ final class WorldManager {
         try {
             if (plugin.borders() != null) plugin.borders().apply(world, w);
             // world-rules.enabled false (1.17.0): the world keeps what it has; nothing of worlds.yml is applied to it
-            if (!Features.on(plugin.getConfig(), Features.WORLD_RULES)) return;
+            if (!Features.on(plugin.owner().getConfig(), Features.WORLD_RULES)) return;
             if (!w.difficulty.isEmpty()) world.setDifficulty(Difficulty.valueOf(w.difficulty.toUpperCase(Locale.ROOT)));
             world.setPVP(w.pvp);
             world.setSpawnFlags(w.monsters, w.animals);
             if (w.spawn != null) world.setSpawnLocation(new Location(world, w.spawn.x(), w.spawn.y(), w.spawn.z(), w.spawn.yaw(), w.spawn.pitch()));
-            applyLocks(world, w, false);
-            world.removePluginChunkTickets(plugin);
+            applyLocks(world, w);
+            world.removePluginChunkTickets(plugin.owner());
             if (w.keepSpawnLoaded) {
                 Location spawn = world.getSpawnLocation();
                 int cx = spawn.getBlockX() >> 4, cz = spawn.getBlockZ() >> 4;
-                for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) world.addPluginChunkTicket(cx + x, cz + z, plugin);
+                for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) world.addPluginChunkTicket(cx + x, cz + z, plugin.owner());
             }
         } catch (RuntimeException failure) {
-            plugin.getLogger().log(Level.WARNING, "Could not apply all properties to " + world.getName(), failure);
+            plugin.owner().getLogger().log(Level.WARNING, "Could not apply all properties to " + world.getName(), failure);
         }
     }
 
-    /** Time and weather locks; {@code unlockChanged}: switch the cycles back on when a lock was turned off. */
-    static void applyLocks(World world, WorldSettings w, boolean unlockChanged) {
+    /** Only release a cycle this manager previously locked. */
+    private final Set<java.util.UUID> timeLocks = new HashSet<>(), weatherLocks = new HashSet<>();
+
+    void applyLocks(World world, WorldSettings w) {
         long ticks = WorldSettings.lockTicks(w.timeLock);
         if (ticks >= 0) {
+            timeLocks.add(world.getUID());
             world.setGameRule(advanceTime(), false);
             if (Math.floorMod(world.getTime() - ticks, 24000L) > 40) world.setTime(ticks);
-        } else if (unlockChanged) world.setGameRule(advanceTime(), true);
+        } else if (timeLocks.remove(world.getUID())) world.setGameRule(advanceTime(), true);
+        if (!w.weatherLock.equals("off")) weatherLocks.add(world.getUID());
         switch (w.weatherLock) {
             case "clear" -> { world.setGameRule(advanceWeather(), false); if (world.hasStorm()) world.setStorm(false); world.setThundering(false); }
             case "rain" -> { world.setGameRule(advanceWeather(), false); if (!world.hasStorm()) world.setStorm(true); world.setThundering(false); }
             case "thunder" -> { world.setGameRule(advanceWeather(), false); if (!world.hasStorm()) world.setStorm(true); if (!world.isThundering()) world.setThundering(true); }
-            default -> { if (unlockChanged) world.setGameRule(advanceWeather(), true); }
+            default -> { if (weatherLocks.remove(world.getUID())) world.setGameRule(advanceWeather(), true); }
         }
     }
 
@@ -227,6 +243,7 @@ final class WorldManager {
     /** Checks a new world name; returns a lang key for the problem or null. */
     String checkNewName(String name) {
         if (!WorldSettings.validName(name) || paths.modern() && !name.equals(name.toLowerCase(Locale.ROOT))) return "bad-name";
+        if (busy(name)) return "busy";
         if (plugin.registry().contains(name) || loaded(name) != null) return "exists";
         if (Files.exists(paths.folder(name))) return "folder-exists";
         return null;
@@ -244,13 +261,13 @@ final class WorldManager {
                 try { Generators.writeBukkitYml(plugin.core().data().files(), java.nio.file.Path.of("bukkit.yml"), bukkitName, w.generator.toString()); }
                 catch (IOException failure) { return Outcome.fail("bukkit.yml: " + failure.getMessage()); }
             }
-            try { DimensionPack.write(plugin.core().data().files(), paths.datapackLevel(), w.name, w.kind, w.minY, w.height, plugin.getServer().getClass().getClassLoader()); }
+            try { DimensionPack.write(plugin.core().data().files(), paths.datapackLevel(), w.name, w.kind, w.minY, w.height, plugin.owner().getServer().getClass().getClassLoader()); }
             catch (IOException | RuntimeException failure) {
-                plugin.getLogger().log(Level.WARNING, "Could not write the data pack for " + w.name, failure);
+                plugin.owner().getLogger().log(Level.WARNING, "Could not write the data pack for " + w.name, failure);
                 return Outcome.fail(String.valueOf(failure.getMessage()));
             }
             plugin.registry().put(w);
-            plugin.saveRegistry();
+            if (!plugin.saveRegistry()) return Outcome.fail("save-retry");
             loadErrors.put(WorldRegistry.key(w.name), "custom build height: created by the server on the next restart");
             return new Outcome(null, null);
         }
@@ -259,8 +276,7 @@ final class WorldManager {
         World world = outcome.world();
         if (w.kind == WorldKind.VOID && w.generator.none()) platform(world, w);
         plugin.registry().put(w);
-        plugin.saveRegistry();
-        return outcome;
+        return plugin.saveRegistry() ? outcome : new Outcome(world, "save-retry");
     }
 
     // ------------------------------------------------------------------ spawn of a new world
@@ -308,7 +324,7 @@ final class WorldManager {
                 Location top = still.getHighestBlockAt(fallback.getBlockX(), fallback.getBlockZ()).getLocation().add(0.5, 1, 0.5);
                 still.setSpawnLocation(top);
                 spawnSet(still);
-                plugin.getLogger().info("No dry spawn found near 0,0 in " + still.getName() + "; spawn set to " + top.getBlockX() + " " + top.getBlockY() + " " + top.getBlockZ());
+                plugin.owner().getLogger().info("No dry spawn found near 0,0 in " + still.getName() + "; spawn set to " + top.getBlockX() + " " + top.getBlockY() + " " + top.getBlockZ());
                 done.accept(top);
             }));
             return;
@@ -323,7 +339,7 @@ final class WorldManager {
             spawnPending.remove(id);
             still.setSpawnLocation(spot);
             spawnSet(still);
-            plugin.getLogger().info("Spawn of " + still.getName() + " set to " + spot.getBlockX() + " " + spot.getBlockY() + " " + spot.getBlockZ() + " (" + (index + 1) + " areas checked)");
+            plugin.owner().getLogger().info("Spawn of " + still.getName() + " set to " + spot.getBlockX() + " " + spot.getBlockY() + " " + spot.getBlockZ() + " (" + (index + 1) + " areas checked)");
             done.accept(spot);
         }));
     }
@@ -382,7 +398,10 @@ final class WorldManager {
             return;
         }
         Outcome outcome = load(w);
-        if (outcome.world() != null) { plugin.registry().put(w); plugin.saveRegistry(); }
+        if (outcome.world() != null) {
+            plugin.registry().put(w);
+            if (!plugin.saveRegistry()) { done.accept(new Outcome(outcome.world(), "save-retry")); return; }
+        }
         done.accept(outcome);
     }
 
@@ -394,8 +413,8 @@ final class WorldManager {
     private void evacuate(World world) {
         Location target = fallback();
         for (Player player : List.copyOf(world.getPlayers())) {
-            player.teleport(target);
-            plugin.lang().send(player, "evacuated", "world", world.getName());
+            boolean moved = player.teleport(target) && !world.equals(player.getWorld());
+            plugin.lang().send(player, moved ? "evacuated" : "unload-failed", "world", world.getName());
         }
     }
 
@@ -406,13 +425,13 @@ final class WorldManager {
         if (serverWorld(world)) return "server-world";
         evacuate(world);
         if (!world.getPlayers().isEmpty()) return "unload-failed";
-        world.removePluginChunkTickets(plugin);
+        world.removePluginChunkTickets(plugin.owner());
         return Bukkit.unloadWorld(world, true) ? null : "unload-failed";
     }
 
     private Path backupTarget(String name, String what) {
         String stamp = new SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.ROOT).format(new Date());
-        return plugin.getDataFolder().toPath().resolve("backups").resolve(name + "-" + what + "-" + stamp + "-" + ThreadLocalRandom.current().nextInt(1000, 9999));
+        return plugin.owner().getDataFolder().toPath().resolve("backups").resolve(name + "-" + what + "-" + stamp + "-" + ThreadLocalRandom.current().nextInt(1000, 9999));
     }
 
     /** Deletes a world: unload, then move its folder to backups (or erase it), then forget it. */
@@ -428,35 +447,66 @@ final class WorldManager {
         }
         try { paths.checkDestructible(folder, protectedFolders(name)); }
         catch (IOException refused) {
-            if (Files.exists(folder)) { plugin.getLogger().warning(refused.getMessage()); done.accept("refused"); return; }
+            if (Files.exists(folder)) { plugin.owner().getLogger().warning(refused.getMessage()); done.accept("refused"); return; }
         }
-        boolean backup = plugin.getConfig().getBoolean("delete.backup", true);
+        boolean backup = plugin.owner().getConfig().getBoolean("delete.backup", true);
         busy.add(WorldRegistry.key(name));
         Path target = backupTarget(name, "deleted");
-        if (w != null && w.customHeight() && paths.customHeights()) {
-            try { DimensionPack.remove(paths.datapackLevel(), name); }
-            catch (IOException failure) { plugin.getLogger().log(Level.WARNING, "Could not remove the data pack files of " + name, failure); }
-            if (w.generator.type() == GeneratorSpec.Type.PLUGIN) {
-                String bukkitName = Bukkit.getWorlds().getFirst().getName() + "_" + DimensionPack.NAMESPACE + "_" + name.toLowerCase(Locale.ROOT);
-                try { Generators.writeBukkitYml(plugin.core().data().files(), java.nio.file.Path.of("bukkit.yml"), bukkitName, ""); }
-                catch (IOException failure) { plugin.getLogger().log(Level.WARNING, "Could not remove " + bukkitName + " from bukkit.yml", failure); }
+        org.bukkit.configuration.file.YamlConfiguration metadata = new org.bukkit.configuration.file.YamlConfiguration();
+        if (backup && w != null) {
+            metadata.set("format", 1);
+            metadata.set("name", name);
+            w.write(metadata.createSection("settings"));
+            for (WorldSettings other : plugin.registry().all()) {
+                String prefix = "references." + other.name + ".";
+                if (other.nether.equalsIgnoreCase(name)) metadata.set(prefix + "nether", name);
+                if (other.end.equalsIgnoreCase(name)) metadata.set(prefix + "end", name);
+                if (other.respawnWorld.equalsIgnoreCase(name)) metadata.set(prefix + "respawn-world", name);
             }
         }
+        if (backup && w != null && w.customHeight() && paths.customHeights()) {
+            Path data = DimensionPack.folder(paths.datapackLevel()).resolve("data").resolve(DimensionPack.NAMESPACE);
+            try {
+                for (String part : List.of("dimension", "dimension_type"))
+                    metadata.set("datapack." + part, Files.readString(data.resolve(part).resolve(name.toLowerCase(Locale.ROOT) + ".json")));
+            } catch (IOException failure) {
+                busy.remove(WorldRegistry.key(name));
+                plugin.owner().getLogger().log(Level.WARNING, "Could not back up dimension metadata for " + name, failure);
+                done.accept("delete-failed");
+                return;
+            }
+        }
+        String definition = metadata.saveToString();
         plugin.tasks().async(() -> {
             String error = null;
             try {
                 if (Files.exists(folder)) {
-                    if (backup) WorldPaths.moveTree(folder, target);
+                    if (backup) {
+                        Files.createDirectories(target.getParent());
+                        Files.writeString(target.resolveSibling(target.getFileName() + ".yml"), definition, java.nio.file.StandardOpenOption.CREATE_NEW);
+                        Path pending = target.resolveSibling(target.getFileName() + ".pending");
+                        WorldPaths.moveTree(folder, pending);
+                        Files.move(pending, target);
+                    }
                     else WorldPaths.deleteTree(folder);
                 }
             } catch (IOException failure) {
                 error = failure.toString();
-                plugin.getLogger().log(Level.WARNING, "Deleting world folder " + folder + " failed", failure);
+                plugin.owner().getLogger().log(Level.WARNING, "Deleting world folder " + folder + " failed", failure);
             }
             String result = error;
             plugin.tasks().now(() -> {
                 busy.remove(WorldRegistry.key(name));
                 if (result != null) { done.accept("delete-failed"); return; }
+                if (w != null && w.customHeight() && paths.customHeights()) {
+                    try { DimensionPack.remove(paths.datapackLevel(), name); }
+                    catch (IOException failure) { plugin.owner().getLogger().log(Level.WARNING, "Could not remove the data pack files of " + name, failure); }
+                    if (w.generator.type() == GeneratorSpec.Type.PLUGIN) {
+                        String bukkitName = Bukkit.getWorlds().getFirst().getName() + "_" + DimensionPack.NAMESPACE + "_" + name.toLowerCase(Locale.ROOT);
+                        try { Generators.writeBukkitYml(plugin.core().data().files(), java.nio.file.Path.of("bukkit.yml"), bukkitName, ""); }
+                        catch (IOException failure) { plugin.owner().getLogger().log(Level.WARNING, "Could not remove " + bukkitName + " from bukkit.yml", failure); }
+                    }
+                }
                 plugin.registry().remove(name);
                 for (WorldSettings other : plugin.registry().all()) {
                     if (other.nether.equalsIgnoreCase(name)) other.nether = "";
@@ -464,11 +514,83 @@ final class WorldManager {
                     if (other.respawnWorld.equalsIgnoreCase(name)) other.respawnWorld = "";
                 }
                 loadErrors.remove(WorldRegistry.key(name));
-                plugin.saveRegistry();
+                boolean saved = plugin.saveRegistry();
                 plugin.links().sync();
-                done.accept(null);
+                done.accept(saved ? null : "save-retry");
             });
         });
+    }
+
+    /** Restores an ordinary world into an unused name. The archive is kept until the owner removes it. */
+    void restore(String name, String stamp, Consumer<String> done) {
+        if (!WorldSettings.validName(name) || !stamp.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}-[0-9]{4}")) {
+            done.accept("restore-refused");
+            return;
+        }
+        String problem = checkNewName(name);
+        if (problem != null) { done.accept(problem); return; }
+        Path base = plugin.owner().getDataFolder().toPath().resolve("backups");
+        Path archive = base.resolve(name + "-deleted-" + stamp);
+        Path manifest = archive.resolveSibling(archive.getFileName() + ".yml");
+        Path destination = paths.folder(name);
+        try {
+            paths.checkDestructible(destination, protectedFolders(name));
+            if (!Files.isDirectory(archive, java.nio.file.LinkOption.NOFOLLOW_LINKS) || !WorldPaths.hasWorldData(archive) && WorldPaths.legacyKind(archive) == null
+                    || !Files.isRegularFile(manifest, java.nio.file.LinkOption.NOFOLLOW_LINKS) || Files.exists(archive.resolve(WorldPaths.RESET_MARKER))
+                    || WorldPaths.coreWorld(archive)) { done.accept("restore-refused"); return; }
+            var yaml = new org.bukkit.configuration.file.YamlConfiguration();
+            yaml.load(manifest.toFile());
+            if (yaml.getInt("format") != 1 || !name.equals(yaml.getString("name")) || !yaml.isConfigurationSection("settings")) {
+                done.accept("restore-refused"); return;
+            }
+            WorldSettings settings = WorldSettings.read(name, yaml.getConfigurationSection("settings"));
+            if (settings.serverWorld || settings.customHeight() || !settings.problems.isEmpty()) { done.accept("restore-refused"); return; }
+            busy.add(WorldRegistry.key(name));
+            plugin.tasks().async(() -> {
+                Path stage = null;
+                try {
+                    Files.createDirectories(destination.getParent());
+                    stage = Files.createTempDirectory(destination.getParent(), ".restore-");
+                    WorldPaths.copyTree(archive, stage, false);
+                    Path prepared = stage;
+                    plugin.tasks().now(() -> {
+                        try {
+                            if (plugin.registry().error() != null || plugin.registry().contains(name) || loaded(name) != null || Files.exists(destination))
+                                throw new IOException("World name or registry changed during restore");
+                            Files.move(prepared, destination);
+                            plugin.registry().put(settings);
+                            var references = yaml.getConfigurationSection("references");
+                            if (references != null) for (String origin : references.getKeys(false)) {
+                                WorldSettings other = plugin.registry().get(origin);
+                                if (other == null) continue;
+                                if (other.nether.isEmpty() && !other.netherDisabled && name.equals(references.getString(origin + ".nether"))) other.nether = name;
+                                if (other.end.isEmpty() && !other.endDisabled && name.equals(references.getString(origin + ".end"))) other.end = name;
+                                if (other.respawnWorld.isEmpty() && name.equals(references.getString(origin + ".respawn-world"))) other.respawnWorld = name;
+                            }
+                            done.accept(plugin.saveRegistry() ? null : "save-retry");
+                        } catch (IOException failure) {
+                            plugin.owner().getLogger().log(Level.WARNING, "Restore failed for " + name, failure);
+                            done.accept("restore-refused");
+                        } finally {
+                            busy.remove(WorldRegistry.key(name));
+                            plugin.tasks().async(() -> discardStage(prepared));
+                        }
+                    });
+                } catch (IOException failure) {
+                    if (stage != null) discardStage(stage);
+                    plugin.owner().getLogger().log(Level.WARNING, "Restore failed for " + name, failure);
+                    plugin.tasks().now(() -> { busy.remove(WorldRegistry.key(name)); done.accept("restore-refused"); });
+                }
+            });
+        } catch (IOException | org.bukkit.configuration.InvalidConfigurationException failure) {
+            plugin.owner().getLogger().log(Level.WARNING, "Backup validation failed for " + name, failure);
+            done.accept("restore-refused");
+        }
+    }
+
+    private void discardStage(Path stage) {
+        try { WorldPaths.deleteTree(stage); }
+        catch (IOException failure) { plugin.owner().getLogger().log(Level.WARNING, "Restore staging cleanup failed for " + stage, failure); }
     }
 
     /**
@@ -476,6 +598,10 @@ final class WorldManager {
      * "random" handled by the caller). The world entry and its properties stay.
      */
     void regenerate(String name, Long seed, Consumer<String> done) {
+        regenerate(name, seed, false, done);
+    }
+
+    void regenerate(String name, Long seed, boolean scheduled, Consumer<String> done) {
         WorldSettings w = plugin.registry().get(name);
         if (w == null) { done.accept("unknown-world"); return; }
         World world = loaded(name);
@@ -488,31 +614,39 @@ final class WorldManager {
             if (problem != null) { done.accept(problem); return; }
         }
         try { paths.checkDestructible(folder, protectedFolders(name)); }
-        catch (IOException refused) { if (Files.exists(folder)) { plugin.getLogger().warning(refused.getMessage()); done.accept("refused"); return; } }
+        catch (IOException refused) { if (Files.exists(folder)) { plugin.owner().getLogger().warning(refused.getMessage()); done.accept("refused"); return; } }
         busy.add(WorldRegistry.key(name));
-        Path target = backupTarget(name, "regenerated");
-        boolean backup = plugin.getConfig().getBoolean("delete.backup", true);
+        Path target = backupTarget(name, scheduled ? "scheduled" : "regenerated");
+        boolean backup = plugin.owner().getConfig().getBoolean("delete.backup", true);
+        boolean wasLoaded = world != null;
         plugin.tasks().async(() -> {
             String error = null;
+            boolean intact = false;
             try {
-                for (String sub : WorldPaths.CHUNK_DATA) {
-                    Path data = folder.resolve(sub);
-                    if (!Files.exists(data)) continue;
-                    if (backup) WorldPaths.moveTree(data, target.resolve(sub));
-                    else WorldPaths.deleteTree(data);
+                WorldPaths.archiveTerrain(folder, w.kind, target);
+                if (!backup) {
+                    try { WorldPaths.deleteTree(target); }
+                    catch (IOException cleanup) { plugin.owner().getLogger().log(Level.WARNING, "Could not remove temporary backup " + target, cleanup); }
                 }
             } catch (IOException failure) {
                 error = failure.toString();
-                plugin.getLogger().log(Level.WARNING, "Regenerating " + name + " failed", failure);
+                intact = failure.getSuppressed().length == 0 && Files.notExists(folder.resolve(WorldPaths.RESET_MARKER));
+                plugin.owner().getLogger().log(Level.WARNING, "Regenerating " + name + " failed. Check " + folder.resolve(WorldPaths.RESET_MARKER) + " and " + target, failure);
             }
             String result = error;
+            boolean reopenOriginal = wasLoaded && intact;
             plugin.tasks().now(() -> {
                 busy.remove(WorldRegistry.key(name));
-                if (result != null) { load(w); done.accept("delete-failed"); return; }
+                if (result != null) {
+                    if (reopenOriginal) load(w);
+                    done.accept("regen-failed");
+                    return;
+                }
                 if (seed != null) w.seed = seed;
+                w.generation = java.util.UUID.randomUUID().toString();
                 w.spawn = null;
                 Outcome outcome = w.kind == WorldKind.VOID && w.generator.none() ? recreateVoid(w) : load(w);
-                plugin.saveRegistry();
+                if (!plugin.saveRegistry()) { done.accept("save-retry"); return; }
                 done.accept(outcome.world() == null ? (w.customHeight() ? "regenerated-restart" : "load-failed") : null);
             });
         });
@@ -550,6 +684,7 @@ final class WorldManager {
     void cloneWorld(String source, String targetName, boolean confirmed, Consumer<String> done) {
         WorldSettings from = plugin.registry().get(source);
         World world = loaded(source);
+        if (from != null && from.customHeight()) { done.accept("clone-height"); return; }
         if (from == null && world == null) { done.accept("unknown-world"); return; }
         String problem = checkNewName(targetName);
         if (problem != null) { done.accept(problem); return; }
@@ -560,6 +695,8 @@ final class WorldManager {
         String players = clonePlayersProblem(mode, world == null ? 0 : world.getPlayers().size(), confirmed);
         if (players != null) { done.accept(players); return; }
         if (mode == CloneMode.LIVE && !WorldCompat.INSTANCE.canFlush()) { done.accept("clone-live-unsupported"); return; }
+        Map<java.util.UUID, Location> displaced = new HashMap<>();
+        if (mode == CloneMode.RELOAD) for (Player player : world.getPlayers()) displaced.put(player.getUniqueId(), player.getLocation());
         boolean autoSave = world != null && world.isAutoSave();
         if (mode == CloneMode.RELOAD) {
             String unloaded = unload(source); // saves every chunk and closes the region files
@@ -576,7 +713,7 @@ final class WorldManager {
             try { WorldPaths.copyTree(sourceFolder, targetFolder); }
             catch (IOException failure) {
                 error = failure.toString();
-                plugin.getLogger().log(Level.WARNING, "Cloning " + source + " failed", failure);
+                plugin.owner().getLogger().log(Level.WARNING, "Cloning " + source + " failed", failure);
                 try { WorldPaths.deleteTree(targetFolder); } catch (IOException ignored) { }
             }
             String result = error;
@@ -585,14 +722,23 @@ final class WorldManager {
                 busy.remove(WorldRegistry.key(targetName));
                 if (live != null && Bukkit.getWorld(live.getUID()) != null) live.setAutoSave(autoSave);
                 if (mode == CloneMode.RELOAD && load(from).world() == null)
-                    plugin.getLogger().warning("World " + source + " could not be loaded again after copying it; load it with /worlds load " + source);
+                    plugin.owner().getLogger().warning("World " + source + " could not be loaded again after copying it; load it with /worlds load " + source);
+                World reopened = loaded(source);
+                if (reopened != null) displaced.forEach((id, previous) -> {
+                    Player player = Bukkit.getPlayer(id);
+                    if (player == null || !player.getWorld().equals(fallback().getWorld())) return;
+                    plugin.dialogs().confirm(plugin.owner(), player, source, plugin.lang().plain(player, "return-copy", "world", source), () -> {
+                        if (loaded(source) != reopened) return;
+                        previous.setWorld(reopened);
+                        plugin.teleports().send(player, previous, ok -> {});
+                    }, () -> {}, Player::isOnline);
+                });
                 if (result != null) { done.accept("clone-failed"); return; }
                 WorldSettings copy = copyOf(from, world, targetName);
                 Outcome outcome = load(copy);
                 if (outcome.world() == null) { done.accept("load-failed"); return; }
                 plugin.registry().put(copy);
-                plugin.saveRegistry();
-                done.accept(null);
+                done.accept(plugin.saveRegistry() ? null : "save-retry");
             });
         });
     }
@@ -614,8 +760,12 @@ final class WorldManager {
             copy.seed = world.getSeed();
         }
         copy.serverWorld = false;
+        copy.reset = "off";
+        copy.resetMaintenance = false;
         copy.nether = "";
         copy.end = "";
+        copy.netherDisabled = false;
+        copy.endDisabled = false;
         copy.displayName = "";
         if (adopted) {
             copy.autoload = true;

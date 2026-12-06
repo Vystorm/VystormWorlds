@@ -64,10 +64,10 @@ cycle-lore: |-
   <gray>Теперь: <white>{value}
   <yellow>Левый клик: следующий, правый клик: предыдущий
 help-player: <gold>Миры</gold> <gray>/{label} - мировой селектор | /{label} тп WORLD | /{label} появление | /{label} появление
-  прибытия |last
-help-admin: '<gray>Admin: /{label} admin | list | info WORLD | create | import | load WORLD | unload WORLD | delete WORLD
+  прибытия |last | /{label} visit [ИМЯ] | /{label} leave
+help-admin: '<gray>Admin: /{label} admin | list | info WORLD | create | import | load WORLD | unload WORLD [confirm] | delete WORLD
   | regen WORLD | клон WORLD NEW | set WORLD PROPERTY VALUE | edit WORLD | link WORLD nether |end TARGET | groups | generators
-  | reload'
+  | reload | /{label} template list|create|open|close'
 usage-info: <gray>/{label} Информация WORLD
 usage-create: <gray>/{label} создавать NAME [normal|nether|end|flat|void|amplified|large-biomes] [seed:SEED] [generator:Plugin:id]
   [biomes:Plugin:id] [structures:false] [with-nether] [with-end] [group:GROUP] [min-y:-128 height:512]
@@ -136,7 +136,7 @@ no-safe-spot: <red>Безопасного места в {world} вблизи ц�
 teleported: <green>Добро пожаловать в {world}
 evacuated: <yellow>{world} было закрыто, вас перевезли в главный мир.
 portal-unlinked: <red>Этот мир не имеет никакого связанного измерения для этого портала.
-sent: <green>{player} находится на пути к {world}.
+sent: "<green>{player} перемещён в {world}."
 group-switched: '<gray>Группа инвентаря: <yellow>{group}'
 group-failed: <red>Ваш инвентарь нельзя было переключить на эту мировую группу, так что ничего не изменилось. Пожалуйста,
   скажите администратору.
@@ -428,7 +428,7 @@ commands:
         name: unload
         aliases: []
         description: Скачать The World
-        usage: WORLD
+        usage: "МИР [confirm]"
       delete:
         name: delete
         aliases: []
@@ -476,10 +476,12 @@ commands:
         name: template
         aliases: []
         description: "Управление шаблонами миров для посещения"
+        usage: "list | create ИМЯ flat|island SECONDS locked|kit | open ИМЯ | close ИМЯ"
       visit:
         name: visit
         aliases: []
         description: "Посетить шаблон или показать доступные шаблоны"
+        usage: "[ИМЯ]"
       leave:
         name: leave
         aliases: []
@@ -561,6 +563,9 @@ panel-option-every-visit: "При каждом посещении"
 panel-option-same: "Тот же сид"
 panel-option-random: "Случайный сид"
 features:
+  groups-new-family: "Назначать новому миру и его измерениям отдельную общую группу."
+  entry-rules-allow-without-economy: "Разрешать вход в платные миры при отключённой экономике."
+  reset-notify-success: "Уведомлять администраторов об успешных сбросах."
   management: "Создание, импорт, загрузка, выгрузка, клонирование, пересоздание и удаление миров"
   groups: "Отдельные инвентари для групп миров"
   selector: "Выбор мира и команды перемещения для игроков"
@@ -576,7 +581,7 @@ features:
   build-height: "Своя высота строительства для новых миров"
   admin-menu: "Меню администратора, меню мира и диалог настроек"
   audit: "Одна строка на действие админа в plugins/VystormWorlds/log (кто, когда, мир, точная команда)"
-  tutorial: "Обучение в главном меню Core; нужен перезапуск"
+  tutorial: "Показывать руководство в меню Core после перезагрузки настроек."
   autoload: "Загружать при старте миры с отметкой autoload"
   adopt-loaded-worlds: "Добавлять загруженные миры, которых нет в worlds.yml"
   arrival-title: "Заголовок с названием мира при прибытии"
@@ -629,6 +634,9 @@ w-border-center-desc: "Центр границы: точка спавна или
 w-border-event-desc: "Когда граница сужается для события и снова расширяется."
 panel-exact-price-desc: "Ввести точную плату за вход любого размера."
 feature-names:
+  groups-new-family: "Группа для каждой новой семьи миров"
+  entry-rules-allow-without-economy: "Вход без экономики"
+  reset-notify-success: "Уведомления о сбросе"
   management: "Управление мирами"
   groups: "Группы миров"
   selector: "Выбор миров"
@@ -785,3 +793,42 @@ badge-price: "Плата за вход"
 badge-limit: "Лимит"
 badge-reset: "Сброс"
 badge-height: "Своя высота"
+
+main-menu: "Главное меню"
+page-previous: "Предыдущая страница"
+create-biomes: "Поставщик биомов (необязательно, Plugin[:id])"
+send-failed: "Не удалось переместить {player} в {world}."
+unload-confirm: "В мире {world} игроков: {players}. Подтвердите командой /{label} unload {world} confirm."
+panel-hub: "Главная"
+usage-unload: "<gray>/{label} unload МИР [confirm]"
+clone-height: "Миры с нестандартной высотой нельзя клонировать."
+height-companions: "Создайте связанные измерения отдельно после перезапуска."
+save-retry: "Настройки действуют в памяти. Сохранение не удалось. Проверьте консоль и повторите до перезапуска. /worlds reload retry-save"
+group-first: "Ваши отдельные вещи остались в группе {group}. Вернитесь в мир этой группы, чтобы воспользоваться ими."
+visit-warning: "Возврат через {seconds} сек."
+clone-reset: "Автосброс выключен. Для включения: /worlds set {world} reset {schedule}"
+title-preference: "Заголовки прибытия: {value}"
+border-location: "Центр: {x}, {z}. Сужение закончится через {minutes} мин, восстановление через {restore} мин."
+try-spawn: "Последняя позиция в {world} небезопасна. Перейти на спавн?"
+economy-offline: "Цена входа {price}. Экономика недоступна."
+return-copy: "Мир {world} снова открыт. Вернуться на прежнее место?"
+regen-failed: "Не удалось сохранить рельеф {world}. Проверьте журнал до загрузки."
+template-limit: "Все восемь мест заняты. Удаление: /worlds template retire ИМЯ."
+template-in-use: "Рецепт изменён или есть активные посещения. Повторите позже."
+retire-template: "Удалить рецепт {template}?"
+template-retired: "Рецепт {template} удалён."
+reset-maintenance: "После сброса требуется перезапуск. Укажите reset.maintenance-window: true в worlds.yml и перезагрузите настройки."
+restore-refused: "Восстановление отклонено. Проверьте имена, метаданные и консоль."
+restored-world: "Мир {world} восстановлен. Загрузите: /worlds load {world}."
+backup-preview: "Все копии: {size}. Выбранные копии удалённого мира {world}: {names}"
+backup-pruned: "Удалено копий: {count}."
+backup-confirm: "Введите {world}, чтобы удалить показанные копии."
+backup-error: "Ошибка обслуживания копий {world}. Проверьте консоль."
+portal-approved: "Снова войдите в портал в течение минуты для перехода в {world} по указанной цене."
+load-generator-detail: "Проверьте генератор, поставщик биомов и их настройки запуска."
+load-height-detail: "Проверьте поддержку высоты и перезапустите сервер с пакетом измерения."
+load-log-detail: "Причина указана в журнале сервера."
+group-preview: "Предлагаемое разделение: {parts}. Будут разделены: {added}. Станут общими: {removed}. Снимки сохраняются."
+backup-kept: "Резервная копия включена."
+backup-skipped: "Резервная копия выключена. Копии для восстановления не будет."
+reset-alerts: "Уведомления о сбросе: {value}"

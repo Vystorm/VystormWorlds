@@ -28,11 +28,11 @@ import org.bukkit.inventory.ItemStack;
  */
 final class PageChests {
     static final List<String> TAB_ICONS = List.of("BOOK", "IRON_SWORD", "COMPASS", "OAK_DOOR", "IRON_BARS", "RED_BED", "STRUCTURE_VOID", "TNT");
-    private final WorldsPlugin plugin;
+    private final FullMode plugin;
     private final Menus menus;
     private final WorldMenu menu;
 
-    PageChests(WorldsPlugin plugin, Menus menus, WorldMenu menu) {
+    PageChests(FullMode plugin, Menus menus, WorldMenu menu) {
         this.plugin = plugin;
         this.menus = menus;
         this.menu = menu;
@@ -131,7 +131,7 @@ final class PageChests {
                         WorldsPicks.center(menu, v, w.name, ctx);
                     });
                 prompt(chest, player, w, 14, Material.CLOCK, "border-event", shown, ctx);
-                if (loaded != null && w.border > 0 && menu.may(player, "border-start") && Features.on(plugin.getConfig(), Features.BORDER_EVENTS))
+                if (loaded != null && w.border > 0 && menu.may(player, "border-start") && Features.on(plugin.owner().getConfig(), Features.BORDER_EVENTS))
                     chest.put(16, stack(Material.TARGET, text(player, "page-border-start"), List.of(text(player, "w-border-start-lore"), text(player, "page-click-confirm")), false),
                             (v, c) -> confirm(v, text(v, "w-border-start"), text(v, "w-border-start-lore"), () -> after(v, w.name, shown, ctx, menu.borderStart(v, w.name)),
                                     () -> world(v, w.name, shown, ctx)));
@@ -155,7 +155,7 @@ final class PageChests {
                     chest.put(11, stack(Material.STRUCTURE_VOID, text(player, "w-clone"), List.of(text(player, "w-clone-lore"),
                             DangerZone.command(DangerZone.Kind.CLONE, w.name, null, w.name + "_copy", false), text(player, "page-click-name")), false), (v, c) -> {
                         v.closeInventory();
-                        plugin.core().dialogs().prompt(plugin, v, text(v, "w-clone"), text(v, "clone-question", "world", w.name), w.name + "_copy", typed -> {
+                        plugin.dialogs().prompt(plugin.owner(), v, text(v, "w-clone"), text(v, "clone-question", "world", w.name), w.name + "_copy", typed -> {
                             if (menu.needsCloneConfirm(w.name))
                                 confirm(v, text(v, "w-clone"), text(v, "page-clone-players", "players", playersIn(w.name)),
                                         () -> after(v, w.name, shown, ctx, menu.cloneWorld(v, w.name, typed, true)), () -> world(v, w.name, shown, ctx));
@@ -179,7 +179,7 @@ final class PageChests {
                     chest.put(12, stack(Material.TNT, text(player, "page-regen"), List.of(text(player, "page-regen-confirm", "world", w.name, "players", playersIn(w.name)),
                             DangerZone.command(DangerZone.Kind.REGEN, w.name, "same", null, false), text(player, "page-click-name")), false), (v, c) -> {
                         v.closeInventory();
-                        plugin.core().dialogs().prompt(plugin, v, text(v, "regen-title", "world", w.name), text(v, "page-seed-question"), "same", seed -> {
+                        plugin.dialogs().prompt(plugin.owner(), v, text(v, "regen-title", "world", w.name), text(v, "page-seed-question"), "same", seed -> {
                             String word = seed == null ? "" : seed.strip();
                             String choice = word.equalsIgnoreCase("same") || word.isEmpty() ? "same" : word.equalsIgnoreCase("random") ? "random" : "own";
                             typedName(v, "regen-title", "regen-question", w.name, typed -> after(v, w.name, shown, ctx, menu.regen(v, w.name, choice, word, typed)), shown, ctx);
@@ -227,7 +227,7 @@ final class PageChests {
     }
 
     private void overview(Menus.Menu chest, Player player, WorldSettings w, World loaded, String tab, Object ctx) {
-        String error = plugin.manager().loadError(w.name);
+        String error = plugin.loadDetail(player, plugin.manager().loadError(w.name));
         List<String> stats = new ArrayList<>(List.of(
                 text(player, "create-type") + ": " + text(player, "kind-" + w.kind.id()),
                 text(player, "panel-state") + ": " + text(player, plugin.manager().busy(w.name) ? "page-state-busy" : loaded != null ? "state-loaded" : "state-unloaded"),
@@ -273,6 +273,7 @@ final class PageChests {
     private List<String> worlds(WorldSettings w, boolean respawn) {
         List<String> out = new ArrayList<>(List.of("none"));
         if (respawn) out.add("vanilla");
+        else out.add("auto");
         for (WorldSettings other : plugin.registry().all()) if (!other.name.equalsIgnoreCase(w.name)) out.add(other.name);
         return out;
     }
@@ -328,7 +329,7 @@ final class PageChests {
         chest.put(slot, stack(material, text(player, WorldMenu.label(key)), List.of(value(player, w, key), text(player, WorldMenu.label(key) + "-desc"),
                 PendingChanges.command(w.name, key, "VALUE"), text(player, "page-click-type")), false), (v, c) -> {
             v.closeInventory();
-            plugin.core().dialogs().prompt(plugin, v, text(v, WorldMenu.label(key)), text(v, "prompt-" + promptKey(key), "world", w.name),
+            plugin.dialogs().prompt(plugin.owner(), v, text(v, WorldMenu.label(key)), text(v, "prompt-" + promptKey(key), "world", w.name),
                     current.equals("none") ? "" : current, typed -> after(v, w.name, tab, ctx, setNow(v, ctx, w.name, key, typed)),
                     () -> world(v, w.name, tab, ctx), p -> menu.may(p, "apply"));
         });
@@ -354,39 +355,78 @@ final class PageChests {
         chest.put(slot, stack(Material.PLAYER_HEAD, text(player, "page-send"), List.of(text(player, "page-send-desc"), "/worlds tp " + w.name + " PLAYER"), false), (v, c) -> {
             v.closeInventory();
             if (ctx != null && plugin.menus().picks().players()) { WorldsPicks.send(menu, v, w.name, ctx); return; }
-            plugin.core().dialogs().prompt(plugin, v, text(v, "page-send"), text(v, "page-send-question", "world", w.name), "",
+            plugin.dialogs().prompt(plugin.owner(), v, text(v, "page-send"), text(v, "page-send-question", "world", w.name), "",
                     typed -> after(v, w.name, tab, ctx, menu.send(v, w.name, typed == null ? List.of() : List.of(typed.strip()))), () -> world(v, w.name, tab, ctx), p -> menu.may(p, "send"));
         });
     }
 
     private void confirm(Player player, String title, String question, Runnable yes, Runnable no) {
         player.closeInventory();
-        plugin.core().dialogs().confirm(plugin, player, title, question, yes, no, Player::isOnline);
+        plugin.dialogs().confirm(plugin.owner(), player, title, question, yes, no, Player::isOnline);
     }
 
     /** The world name typed again (as {@code /worlds delete|regen} asks): the result goes to {@code then}. */
     private void typedName(Player player, String titleKey, String questionKey, String world, Consumer<String> then, String tab, Object ctx) {
-        plugin.core().dialogs().prompt(plugin, player, text(player, titleKey, "world", world), text(player, questionKey, "world", world), "",
+        plugin.dialogs().prompt(plugin.owner(), player, text(player, titleKey, "world", world), text(player, questionKey, "world", world) + " " + text(player, plugin.backupPolicy()), "",
                 then, () -> { plugin.lang().send(player, "cancelled"); world(player, world, tab, ctx); }, Player::isOnline);
     }
 
     // ------------------------------------------------------------------ import, templates, groups
 
-    void imports(Player player) {
+    void imports(Player player) { imports(player, 0); }
+
+    void imports(Player player, int requestedPage) {
         if (!menu.may(player, "import")) { say(player, menu.refuse(player, "import")); return; }
         Menus.Menu chest = chest(player, "admin-import");
         int slot = 0;
-        for (WorldPaths.Candidate c : plugin.manager().paths().candidates(plugin.usedNames())) {
-            if (slot >= 45) break;
+        var folders = plugin.manager().paths().candidates(plugin.usedNames());
+        int page = listPage(requestedPage, folders.size());
+        for (WorldPaths.Candidate c : pageEntries(folders, page)) {
             String name = c.name();
             chest.put(slot++, stack(Material.CHEST, name, List.of(text(player, "kind-" + c.kind().id()) + (c.legacy() ? " *" : ""),
-                    "/worlds import " + name, text(player, "page-click-confirm")), false), (v, click) -> confirm(v, text(v, "admin-import"),
-                    text(v, "page-import-confirm", "world", name, "type", text(v, "kind-" + c.kind().id()), "group", plugin.defaultGroup()),
-                    () -> say(v, menu.importFolder(v, name, "detected", "")), () -> imports(v)));
+                    "/worlds import " + name, text(player, "page-click-confirm")), false), (v, click) -> importDialog(v, c, page));
         }
+        pageButtons(chest, player, page, folders.size(), this::imports);
         if (slot == 0) chest.put(22, menus.item(player, Material.PAPER, "import-none", null), null);
         chest.put(45, menus.item(player, Material.ARROW, "page-back", null), (v, c) -> menus.admin(v, 0));
         player.openInventory(chest.inventory);
+    }
+
+    void importDialog(Player player, WorldPaths.Candidate folder, int page) {
+        if (!menu.may(player, "import")) { say(player, menu.refuse(player, "import")); return; }
+        player.closeInventory();
+        var types = new ArrayList<SingleOptionDialogInput.OptionEntry>();
+        types.add(SingleOptionDialogInput.OptionEntry.create("detected", plugin.lang().component(player, "page-import-detected"), true));
+        for (WorldKind kind : WorldKind.values())
+            types.add(SingleOptionDialogInput.OptionEntry.create(kind.id(), plugin.lang().component(player, "kind-" + kind.id()), false));
+        var inputs = List.of(DialogInput.singleOption("type", plugin.lang().component(player, "page-import-type"), types).build(),
+                DialogInput.text("group", plugin.lang().component(player, "create-group")).initial(plugin.defaultGroup()).maxLength(32).build());
+        var submit = new DialogButton(plugin.lang().component(player, "admin-import"), (v, response) -> {
+            String type = response.getText("type");
+            String group = response.getText("group");
+            String actualType = type == null || type.equals("detected") ? folder.kind().id() : type;
+            String actualGroup = group == null || group.isBlank() ? plugin.defaultGroup() : group.strip();
+            confirm(v, text(v, "admin-import"), text(v, "page-import-confirm", "world", folder.name(),
+                    "type", text(v, "kind-" + actualType), "group", actualGroup), () -> {
+                say(v, menu.importFolder(v, folder.name(), type, actualGroup));
+                imports(v, page);
+            }, () -> imports(v, page));
+        });
+        plugin.dialogs().open(plugin.owner(), player, new DialogRequest(plugin.lang().component(player, "admin-import"),
+                List.of(), inputs, List.of(submit), p -> menu.may(p, "import"), () -> imports(player, page)));
+    }
+
+    static int listPage(int requested, int count) { return Math.clamp(requested, 0, Math.max(0, (count - 1) / 45)); }
+
+    static <T> List<T> pageEntries(List<T> entries, int page) {
+        int start = listPage(page, entries.size()) * 45;
+        return entries.subList(start, Math.min(start + 45, entries.size()));
+    }
+
+    private void pageButtons(Menus.Menu chest, Player player, int page, int count, java.util.function.ObjIntConsumer<Player> open) {
+        if (page > 0) chest.put(48, menus.item(player, Material.ARROW, "page-previous", null), (v, c) -> open.accept(v, page - 1));
+        if (page < listPage(Integer.MAX_VALUE, count))
+            chest.put(50, menus.item(player, Material.ARROW, "page-next", null), (v, c) -> open.accept(v, page + 1));
     }
 
     void templates(Player player) {
@@ -397,6 +437,12 @@ final class PageChests {
         for (WorldTemplate t : visits == null ? List.<WorldTemplate>of() : visits.all()) {
             if (slot >= 45) break;
             String id = t.id();
+            chest.put(9 + slot, stack(Material.CLOCK, id, List.of(text(player, "page-template-seconds")), false), (v, c) -> {
+                v.closeInventory();
+                templateDuration(v, id);
+            });
+            chest.put(18 + slot, stack(Material.BARRIER, text(player, "retire-template", "template", id), List.of(), false),
+                    (v, c) -> { v.closeInventory(); menu.template(v, "retire", id); });
             chest.put(slot++, stack(t.enabled() ? Material.OAK_DOOR : Material.IRON_DOOR, id, List.of(text(player, "template-terrain-" + t.terrain()) + ", "
                     + text(player, "visit-seconds", "seconds", t.seconds()), text(player, "template-inventory-" + t.inventory()),
                     text(player, t.enabled() ? "template-state-open" : "template-state-closed"), "/worlds template " + (t.enabled() ? "close " : "open ") + id,
@@ -407,9 +453,18 @@ final class PageChests {
         }
         if (slot == 0) chest.put(22, menus.item(player, Material.PAPER, "template-none", null), null);
         chest.put(45, menus.item(player, Material.ARROW, "page-back", null), (v, c) -> menus.admin(v, 0));
-        chest.put(49, stack(Material.EMERALD, text(player, "page-template-create"), List.of("/worlds template create NAME flat|island SECONDS locked|kit"), false),
+        if (slot >= 8) chest.put(49, menus.item(player, Material.PAPER, "template-limit", null), null);
+        else chest.put(49, stack(Material.EMERALD, text(player, "page-template-create"), List.of(slot + "/8", "/worlds template create NAME flat|island SECONDS locked|kit"), false),
                 (v, c) -> { v.closeInventory(); templateDialog(v); });
         player.openInventory(chest.inventory);
+    }
+
+    void templateDuration(Player player, String id) {
+        if (!menu.may(player, "templates") || plugin.templates() == null) return;
+        var current = plugin.templates().all().stream().filter(t -> t.id().equals(id)).findFirst().orElse(null);
+        if (current == null) { plugin.lang().send(player, "template-missing"); return; }
+        plugin.dialogs().prompt(plugin.owner(), player, id, text(player, "page-template-seconds"), Integer.toString(current.seconds()),
+                value -> { menu.template(player, "duration", id, value); templates(player); }, () -> templates(player), p -> menu.may(p, "templates"));
     }
 
     /** Create a visit template with a Core dialog (Paper dialog, screen form or chat form, whatever the player has). */
@@ -430,7 +485,7 @@ final class PageChests {
             say(p, result);
             templates(p);
         });
-        plugin.core().dialogs().open(plugin, player, new DialogRequest(plugin.lang().component(player, "page-template-create"),
+        plugin.dialogs().open(plugin.owner(), player, new DialogRequest(plugin.lang().component(player, "page-template-create"),
                 List.of(), inputs, List.of(create), p -> menu.may(p, "templates"), () -> templates(player)));
     }
 
@@ -443,12 +498,16 @@ final class PageChests {
         return menu.template(player, "create", i, terrain, s, inventory);
     }
 
-    void groups(Player player) {
+    void groups(Player player) { groups(player, 0); }
+
+    private void groups(Player player, int requestedPage) {
         if (!menu.may(player, "groups")) { say(player, menu.refuse(player, "groups")); return; }
         Menus.Menu chest = chest(player, "page-groups");
         int slot = 0;
-        for (var entry : groupMap(plugin).entrySet()) {
-            if (slot >= 45) break;
+        var entries = List.copyOf(groupMap(plugin).entrySet());
+        int page = listPage(requestedPage, entries.size());
+        pageButtons(chest, player, page, entries.size(), this::groups);
+        for (var entry : pageEntries(entries, page)) {
             chest.put(slot++, stack(Material.ENDER_CHEST, entry.getKey(), List.of(entry.getValue().isEmpty() ? "-" : String.join(", ", entry.getValue())), false), null);
         }
         chest.put(45, menus.item(player, Material.ARROW, "page-back", null), (v, c) -> menus.admin(v, 0));
@@ -457,7 +516,7 @@ final class PageChests {
     }
 
     /** Group -> worlds, the default group always listed (as {@code /worlds groups}). */
-    static Map<String, List<String>> groupMap(WorldsPlugin plugin) {
+    static Map<String, List<String>> groupMap(FullMode plugin) {
         Map<String, List<String>> groups = new TreeMap<>();
         groups.computeIfAbsent(plugin.defaultGroup(), g -> new ArrayList<>());
         for (WorldSettings w : plugin.registry().all()) groups.computeIfAbsent(w.group, g -> new ArrayList<>()).add(w.name);

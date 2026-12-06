@@ -44,7 +44,7 @@ final class Features {
     static final java.util.List<String> TOP_LEVEL = java.util.List.of("autoload", "adopt-loaded-worlds", "arrival-title");
     /** Booleans with another name, declared as switches (their keys stay as they are). */
     static final java.util.List<String> DECLARED = java.util.List.of("groups.notify", "teleport.return-to-last-position",
-            "portals.sync-vystorm-portals", "respawn.same-world", "delete.backup", "selector.show-locked");
+            "portals.sync-vystorm-portals", "respawn.same-world", "delete.backup", "selector.show-locked", "groups.new-family", "reset.notify-success", "entry-rules.allow-without-economy");
 
     /** {@code groups.enabled} -> {@code features.groups}: the language key of a switch description. */
     static String descriptionKey(String path) {

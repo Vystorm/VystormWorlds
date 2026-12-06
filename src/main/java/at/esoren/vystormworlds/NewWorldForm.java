@@ -12,7 +12,7 @@ import java.util.function.Function;
  * parser ({@link CreateRequest#parse}) and the menu can show the exact command ("copy as command").
  */
 record NewWorldForm(String name, String type, String generator, String generatorId, String seed, boolean structures,
-                    boolean nether, boolean end, String group, String minY, String height) {
+                    boolean nether, boolean end, String group, String minY, String height, String biomes) {
 
     /** Field id of the lowest build level (the custom height pair). */
     static final String HEIGHT_FIELD = "min-y";
@@ -31,10 +31,11 @@ record NewWorldForm(String name, String type, String generator, String generator
         group = clean(group);
         minY = clean(minY);
         height = clean(height);
+        biomes = clean(biomes);
     }
 
     static NewWorldForm defaults(String group) {
-        return new NewWorldForm("", "normal", "none", "", "", true, false, false, group, "", "");
+        return new NewWorldForm("", "normal", "none", "", "", true, false, false, group, "", "", "");
     }
 
     private static String clean(String s) { return s == null ? "" : s.strip(); }
@@ -47,7 +48,7 @@ record NewWorldForm(String name, String type, String generator, String generator
         return new NewWorldForm(text(values, "name", name), text(values, "type", type), text(values, "generator", generator),
                 text(values, "generator-id", generatorId), text(values, "seed", seed), bool(values, "structures", structures),
                 bool(values, "nether", nether), bool(values, "end", end), text(values, "group", group),
-                number(values, "min-y", minY), number(values, "height", height));
+                number(values, "min-y", minY), number(values, "height", height), text(values, "biomes", biomes));
     }
 
     private static String text(Map<String, ?> values, String key, String fallback) {
@@ -78,6 +79,7 @@ record NewWorldForm(String name, String type, String generator, String generator
         if (!generator.isEmpty() && !generator.equals("none"))
             tokens.add("generator:" + generator + (generatorId.isEmpty() || generator.startsWith(GeneratorSpec.PRESET_PREFIX) ? "" : ":" + generatorId));
         else if (!generatorId.isEmpty()) tokens.add("generator:" + generatorId);
+        if (!biomes.isEmpty()) tokens.add("biomes:" + biomes);
         if (!seed.isEmpty()) tokens.add("seed:" + seed);
         if (!structures) tokens.add("structures:false");
         if (nether) tokens.add("with-nether");
@@ -120,7 +122,8 @@ record NewWorldForm(String name, String type, String generator, String generator
         if (error.startsWith("height") || t.startsWith("min-y") || t.startsWith("height")) return HEIGHT_FIELD;
         if (error.equals("bad-group") || t.startsWith("group:")) return "group";
         if (t.startsWith("seed:")) return "seed";
-        if (t.startsWith("generator:") || t.startsWith("biomes:")) return "generator";
+        if (t.startsWith("biomes:")) return "biomes";
+        if (t.startsWith("generator:")) return "generator";
         if (error.equals("links-overworld")) return "type";
         return "type";
     }

@@ -2,11 +2,17 @@
 
 **Multiworld management that players can actually use.** Create, import, link and manage worlds from menus, give every world its own rules, let groups of worlds keep their own inventories, and send players around with a world selector and safe teleports. One plugin for what usually takes Multiverse-Core, Multiverse-Inventories and Multiverse-NetherPortals together. Free and open source (GPL-3.0).
 
-**Requires [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.66.0 or newer (free).** Paper/Purpur 1.20.6 – 26.x; tested on Paper and Purpur 26.2, Paper 1.20.6 and Spigot 26.2. Plugin bytecode requires Java 21 or newer; use the Java version required by your server (Java 25 for 26.x). Vault is optional (entry prices).
+**Full mode requires [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.66.0 or newer (free).** Paper/Purpur 1.20.6 – 26.x; tested on Paper and Purpur 26.2, Paper 1.20.6 and Spigot 26.2. Plugin bytecode requires Java 21 or newer; use the Java version required by your server (Java 25 for 26.x). Vault is optional (entry prices).
+
+## Lite mode
+
+With Core missing, disabled or below the full-mode minimum, admins can create an ordinary overworld with `/worldslite create farm` and travel to its spawn with `/worldslite tp farm`. To return, use `/worldslite tp` with the main server world's name. After a restart, run `/worldslite load farm` before visiting it. Choose a new folder name when creating a world. Lite recognises its own worlds by a marker in the world folder. These commands require `vystormworlds.admin`, granted to operators by default.
+
+Install Core and restart for the full `/worlds` command, menus, inventory groups, entry rules, automatic loading and custom generators.
 
 ## Feature switches (1.17.0)
 
-Every feature has its own on/off switch in `config.yml`, listed with a one-line description in all seven languages in `/vadmin features`. Changes apply at once; only `tutorial.enabled` needs a restart. Core adds new switches to an existing `config.yml` with their comments; a missing switch counts as on.
+Every feature has its own on/off switch in `config.yml`, listed with a one-line description in all seven languages in `/vadmin features`. Reload applies tutorial visibility changes on Core versions that support removing individual menu entries. Core adds new switches to an existing `config.yml` with their comments; missing settings use their shipped defaults.
 
 - New in 1.17.0: `management.enabled` (create, import, load, unload, clone, regen, delete), `selector.enabled` (selector, Core main menu entry, `/worlds tp WORLD`, `/worlds WORLD`, `/worlds spawn`), `favorites.enabled`, `teleport.safe-spot.enabled`, `portals.enabled` (linked nether and end), `world-rules.enabled` (game mode, difficulty, PvP, mobs, hunger, flying, time and weather lock, spawn chunks), `entry-rules.enabled` (entry permission, price, player limit), `border.enabled`, `admin-menu.enabled`, `tutorial.enabled`.
 - New in 1.19.0: `rankings.enabled` (the ranking `worlds:explored` and the counting for it, see below).
@@ -31,7 +37,7 @@ elements:
   - {type: top, source: "worlds:explored", x: 16, y: 48, rows: 10}
 ```
 
-`rankings.enabled: false` removes the ranking at the next `/worlds reload` and stops counting; the counts already kept stay. `/vadmin placeholders rankings worlds` lists it. On a Core older than 0.67.0 the plugin runs as before and offers no ranking; it still needs Vystorm Core 0.66.0 or newer.
+`rankings.enabled: false` removes the ranking at the next `/worlds reload` and stops counting; the counts already kept stay. `/vadmin placeholders rankings worlds` lists it. On a Core older than 0.67.0 the plugin runs as before and offers no ranking.
 
 ## Compatibility
 
@@ -58,6 +64,14 @@ Existing inventory snapshots from newer Minecraft versions must be restored on a
 **Players**
 - World selector in `/worlds` and the Vystorm main menu (`/vmenu` → World): icons, player counts, game mode, price state, locks. Left-click follows your arrival preference (by default, where you left that world), right-click goes to the spawn.
 - **Personal world favorites:** Shift-right-click a world in the selector to bookmark it. Favorites appear first; the star button switches between all visible worlds and favorites only. Bookmarks survive reconnects and restarts. Hidden, unloaded and permission-filtered worlds remain excluded. Admin settings use Shift-left-click. The selector opens with all worlds each time.
+- Admins can choose scheduled reset notifications with `/worlds admin alerts all|failures|off`.
+- Use `/worlds arrival title off` to hide arrival titles or `/worlds arrival title on` to show them.
+- Priced portal entry asks for a quote valid for one minute. Admin-directed and other plugin transfers keep the configured entry fee. Collection occurs after the inventory group switch succeeds.
+- If saving world settings fails, the changes stay in memory. Repair storage and run `/worlds reload retry-save` to persist them.
+- Before changing `groups.separate`, run `/worlds groups preview inventory ender-chest experience` with the proposed fields. It lists what becomes shared and what becomes separate.
+- Preview total backup usage and deletion backups older than the newest N with `/worlds info NAME backups N`. Append `apply` to remove those copies.
+- Restore an ordinary deleted world with `/worlds import NAME backup:YYYY-MM-DD_HHMMSS-NNNN` using the stamp from its backup folder. The restore requires a free world name and the matching metadata file from version 1.22.1 or later. Custom-height backups include the dimension JSON for offline recovery.
+- Template admins can use `/worlds template duration NAME SECONDS` or `/worlds template retire NAME` after current visits finish. Eight recipes fit, including closed ones.
 - Personal arrival preference: `/worlds arrival spawn|last`, or the "Arrive at" choice in the selector (1.20.0), is saved across reconnects and restarts without erasing remembered positions. Applies to selector left-click and `/worlds tp WORLD` (also `/worlds WORLD`). Default: last position where allowed. Right-click still goes to spawn; portals, respawns and admin-directed travel are unaffected.
 - Safe teleports: the target chunks load asynchronously, then a safe spot is searched (no lava, fire, cactus, suffocation or void).
 - Portals: nether and end portals lead to the world's own linked nether and end (with correct 8:1 scaling and the end platform). Worlds named `<world>_nether` / `<world>_the_end` link automatically.
@@ -102,7 +116,7 @@ Recipes support `flat` or a small `island`, a 10–3,600 second visit and either
 
 `vystormworlds.admin` controls template creation/opening/closing; `vystormworlds.use` allows visits and leaving. Core saves the original inventory and XP before admitting a visitor, isolates the temporary tools, and restores the snapshot after returning. An already active visit or pending recovery blocks another entry. The timer requests a return after the configured duration. If another plugin cancels that return, the visitor and durable snapshot remain together and Worlds retries; it never restores the original inventory inside the visit world. Quit/restart recovery uses Core's existing visit recovery. Ordinary world inventory groups remain independent.
 
-Compatibility update: Core integration now requires **Vystorm Core 0.51.0+**. Custom-height generation and restart persistence passed on official Spigot/CraftBukkit 26.2 and 26.3; see `release/VALIDATION-SPIGOT.md`.
+Historical compatibility (Vystorm Worlds 1.8.0): that release required Core 0.51.0+. Custom-height generation and restart persistence passed on official Spigot/CraftBukkit 26.2 and 26.3; see `release/VALIDATION-SPIGOT.md`.
 
 ## Why not Multiverse?
 
@@ -130,7 +144,9 @@ Main command `/worlds`, aliases `/vw` and `/mvw`. (`/vworlds` belongs to Vystorm
 | `/worlds create` | create dialog (in game) |
 | `/worlds create NAME [type] [seed:S] [generator:Plugin[:id]] [biomes:Plugin[:id]] [structures:false] [with-nether] [with-end] [group:G] [min-y:-128 height:512]` | create by command; types: normal, nether, end, flat, void, amplified, large-biomes |
 | `/worlds import [FOLDER] [type] [generator:..] [seed:..]` | list or import folders |
-| `/worlds load WORLD`, `/worlds unload WORLD` | load / save and unload |
+| `/worlds load WORLD`, `/worlds unload WORLD [confirm]` | load / save and unload (confirm if players are inside) |
+| `/worlds visit [NAME]`, `/worlds leave` | list open templates, visit one or leave the current visit (`vystormworlds.use`) |
+| `/worlds template list\|open NAME\|close NAME`, `/worlds template create NAME TERRAIN SECONDS INVENTORY` | manage visit templates (`vystormworlds.admin`) |
 | `/worlds clone WORLD NEW [confirm]` | copy a world; a loaded world is unloaded for a clean copy and loaded again (server worlds are copied after a flushed save); `confirm` is needed while players are in it |
 | `/worlds regen WORLD [same\|random\|SEED]` | new terrain (typed confirmation) |
 | `/worlds delete WORLD` | delete (typed confirmation; console: repeat the name) |
@@ -146,8 +162,8 @@ Properties for `/worlds set`: `display-name, description, icon, game-mode, diffi
 
 | Permission | Default | |
 |---|---|---|
-| `vystormworlds.use` | everyone | selector and favorites, `/worlds tp`, `/worlds spawn`, `/worlds arrival` |
-| `vystormworlds.admin` | op | everything else |
+| `vystormworlds.use` | everyone | selector and favorites, `/worlds tp`, `/worlds spawn`, `/worlds arrival`, `/worlds visit`, `/worlds leave` |
+| `vystormworlds.admin` | op | world administration, including `/worlds template` |
 | `vystormworlds.enter.<world>` / `vystormworlds.enter.*` | op | enter worlds with `permission: true` |
 | `vystormworlds.bypass` | op | ignore entry permission, player limit and price |
 | `vystormworlds.bypass.gamemode` | op | keep your game mode when entering |

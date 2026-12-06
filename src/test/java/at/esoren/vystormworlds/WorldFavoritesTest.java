@@ -18,7 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class WorldFavoritesTest {
-    private final WorldsPlugin plugin = mock(WorldsPlugin.class);
+    private final FullMode plugin = TestCore.worlds();
     private final Player player = mock(Player.class);
     private final Map<NamespacedKey, String> data = new HashMap<>();
     private WorldFavorites favorites;
@@ -26,8 +26,8 @@ class WorldFavoritesTest {
 
     @BeforeEach
     void setup() {
-        when(plugin.getName()).thenReturn("VystormWorlds");
-        if (!Boolean.getBoolean("paper1206")) when(plugin.namespace()).thenReturn("vystormworlds");
+        when(plugin.owner().getName()).thenReturn("VystormWorlds");
+        if (!Boolean.getBoolean("paper1206")) when(plugin.owner().namespace()).thenReturn("vystormworlds");
         when(plugin.lang()).thenReturn(mock(Lang.class));
         when(plugin.registry()).thenReturn(mock(WorldRegistry.class));
         when(player.hasPermission("vystormworlds.use")).thenReturn(true);
@@ -39,7 +39,7 @@ class WorldFavoritesTest {
         favorites = new WorldFavorites(plugin);
         menus = spy(new Menus(plugin));
         doNothing().when(menus).selector(any(), anyInt(), anyBoolean());
-        when(plugin.registry().get("farm")).thenReturn(new WorldSettings("farm"));
+        doReturn(List.of(new WorldSettings("farm"))).when(menus).selectable(player);
     }
 
     @Test
@@ -73,7 +73,7 @@ class WorldFavoritesTest {
 
     @Test
     void removingOneBookmarkKeepsTheOthersAndUnrelatedPlayerData() {
-        NamespacedKey unrelated = new NamespacedKey(plugin, "arrival_spawn");
+        NamespacedKey unrelated = new NamespacedKey(plugin.owner(), "arrival_spawn");
         data.put(unrelated, "untouched");
         favorites.toggle(player, "farm");
         favorites.toggle(player, "creative");
@@ -84,7 +84,7 @@ class WorldFavoritesTest {
 
     @Test
     void malformedEntriesAreIgnoredAndInvalidNamesCannotBeWritten() {
-        data.put(new NamespacedKey(plugin, "world_favorites"), "farm\n\n../bad\nFARM");
+        data.put(new NamespacedKey(plugin.owner(), "world_favorites"), "farm\n\n../bad\nFARM");
         assertEquals(Set.of("farm"), favorites.read(player));
         assertThrows(IllegalArgumentException.class, () -> favorites.toggle(player, "bad\nname"));
     }
@@ -127,6 +127,21 @@ class WorldFavoritesTest {
         menus.selectorClick(player, "farm", ClickType.SHIFT_RIGHT, 0, false);
         assertTrue(data.isEmpty());
         verify(menus, never()).selector(any(), anyInt(), anyBoolean());
+    }
+
+    @Test
+    void staleSelectorRefusesHiddenWorldDisabledSelectorAndChangedAccessBeforeClosing() {
+        var config = new org.bukkit.configuration.file.YamlConfiguration();
+        when(plugin.owner().getConfig()).thenReturn(config);
+        config.set(Features.SELECTOR, false);
+        menus.selectorClick(player, "farm", ClickType.LEFT, 0, false);
+        verify(menus, never()).selectable(player);
+        config.set(Features.SELECTOR, true);
+        menus.selectorClick(player, "hidden", ClickType.RIGHT, 0, false);
+        doReturn(false).when(menus).canTravel(eq(player), any());
+        menus.selectorClick(player, "farm", ClickType.LEFT, 0, false);
+        verify(player, never()).closeInventory();
+        verify(plugin, never()).teleports();
     }
 
     @Test

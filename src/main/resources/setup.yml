@@ -13,13 +13,13 @@
     {
       "id": "groups",
       "text": {
-        "en": "Enable world groups?",
-        "de": "Weltgruppen aktivieren?",
-        "fr": "Activer les groupes de mondes ?",
-        "it": "Attivare i gruppi di mondi?",
-        "pt_br": "Ativar grupos de mundos?",
-        "ru": "Включить группы миров?",
-        "zh_cn": "启用世界组？"
+        "en": "Separate inventories by group? New worlds share the default group until assigned another.",
+        "de": "Inventare nach Gruppe trennen? Neue Welten teilen die Standardgruppe bis zur Zuweisung.",
+        "fr": "Séparer les inventaires par groupe ? Les nouveaux mondes partagent le groupe par défaut.",
+        "it": "Separare gli inventari per gruppo? I nuovi mondi condividono il gruppo predefinito.",
+        "pt_br": "Separar inventários por grupo? Novos mundos compartilham o grupo padrão.",
+        "ru": "Разделять инвентари по группам? Новые миры используют общую группу по умолчанию.",
+        "zh_cn": "按组分隔物品栏？新世界在重新分组前共用默认组。"
       },
       "type": "choice",
       "recommended": "on",
@@ -36,7 +36,8 @@
             "zh_cn": "开启"
           },
           "set": {
-            "config.yml:groups.enabled": true
+            "config.yml:groups.enabled": true,
+            "config.yml:groups.new-family": false
           }
         },
         {
@@ -52,6 +53,22 @@
           },
           "set": {
             "config.yml:groups.enabled": false
+          }
+        },
+        {
+          "id": "family",
+          "label": {
+            "en": "One group per new family",
+            "de": "Gruppe je neuer Weltfamilie",
+            "fr": "Un groupe par nouvelle famille",
+            "it": "Gruppo per nuova famiglia",
+            "pt_br": "Grupo por nova família",
+            "ru": "Группа для каждой новой семьи миров",
+            "zh_cn": "每个新世界系列独立分组"
+          },
+          "set": {
+            "config.yml:groups.enabled": true,
+            "config.yml:groups.new-family": true
           }
         }
       ]
@@ -151,13 +168,13 @@
     {
       "id": "backup",
       "text": {
-        "en": "Back up worlds before deleting them?",
-        "de": "Welten vor dem Löschen sichern?",
-        "fr": "Sauvegarder les mondes avant suppression ?",
-        "it": "Fare un backup dei mondi prima di eliminarli?",
-        "pt_br": "Fazer backup antes de excluir?",
-        "ru": "Делать копию перед удалением?",
-        "zh_cn": "删除世界前备份？"
+        "en": "Keep a backup before deletion, manual regeneration and scheduled resets?",
+        "de": "Vor Löschen, manueller Regeneration und geplanten Resets eine Sicherung behalten?",
+        "fr": "Garder une sauvegarde avant suppression, régénération manuelle et réinitialisation planifiée ?",
+        "it": "Conservare una copia prima di eliminazioni, rigenerazioni manuali e ripristini programmati?",
+        "pt_br": "Guardar backup antes de exclusões, regenerações manuais e redefinições agendadas?",
+        "ru": "Сохранять копию перед удалением, ручной регенерацией и плановым сбросом?",
+        "zh_cn": "是否在删除、手动重新生成和定时重置前保留备份？"
       },
       "type": "choice",
       "recommended": "on",

@@ -63,7 +63,7 @@ final class ExploredWorlds {
             Path aside = files.moveAside(file);
             problem = "explored.yml could not be read and was kept as " + (aside == null ? file.getFileName() : aside.getFileName()) + ": "
                     + (broken.getMessage() == null ? broken.getClass().getSimpleName() : broken.getMessage().lines().findFirst().orElse(""))
-                    + "; worlds are not counted until it is fixed and the server restarts";
+                    + "; worlds are not counted until it is fixed and /worlds reload is run";
             return;
         }
         ConfigurationSection section = yaml.getConfigurationSection("players");

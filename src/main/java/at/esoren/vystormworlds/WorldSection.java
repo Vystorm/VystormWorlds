@@ -27,13 +27,13 @@ final class WorldSection {
 
     private WorldSection() {}
 
-    private static WorldSettings selected(WorldsPlugin plugin, Player player) {
+    private static WorldSettings selected(FullMode plugin, Player player) {
         String name = SELECTED.get(player.getUniqueId());
         WorldSettings w = name == null ? null : plugin.registry().get(name);
         return w != null ? w : plugin.settings(player.getWorld());
     }
 
-    static void register(WorldsPlugin plugin) {
+    static void register(FullMode plugin) {
         var lang = plugin.lang();
         List<Setting> settings = new ArrayList<>();
         for (String key : Properties.KEYS) {
@@ -60,29 +60,31 @@ final class WorldSection {
                 }, (p, value) -> apply(plugin, p, key, value)));
             }
         }
-        plugin.core().settings().register(plugin, SettingsSection.server(ID, lang.ref("section-title"), lang.ref("section-desc"),
+        plugin.core().settings().register(plugin.owner(), SettingsSection.server(ID, lang.ref("section-title"), lang.ref("section-desc"),
                 "vystormworlds.admin", settings, p -> {
                     WorldSettings w = selected(plugin, p);
                     if (w != null) {
-                        plugin.menus().actions().changed(w, true);
+                        if (!plugin.menus().actions().changed(w)) { plugin.lang().send(p, "save-retry"); return; }
+                        plugin.audit(p, w.name, "/worlds settings " + w.name + " (applied)");
                         plugin.lang().send(p, "section-saved", "world", w.name);
                     }
                 }));
     }
 
-    private static String apply(WorldsPlugin plugin, Player player, String key, String value) {
+    private static String apply(FullMode plugin, Player player, String key, String value) {
         WorldSettings w = selected(plugin, player);
         if (w == null) return plugin.lang().ref("section-no-world");
-        if (Features.blocks(plugin.getConfig(), w, key, value)) return plugin.lang().ref(Features.OFF);
+        if (plugin.registry().error() != null) return plugin.lang().ref("save-retry");
+        if (Features.blocks(plugin.owner().getConfig(), w, key, value)) return plugin.lang().ref(Features.OFF);
         String error = Properties.set(w, key, value, name -> plugin.registry().contains(name) || WorldManager.loaded(name) != null);
         return error == null ? null : plugin.lang().ref(error);
     }
 
-    static void open(WorldsPlugin plugin, Player player, String world) {
+    static void open(FullMode plugin, Player player, String world) {
         SELECTED.put(player.getUniqueId(), world);
         plugin.lang().send(player, "section-editing", "world", world);
         try {
-            if (!plugin.core().settings().openSection(player, plugin.getName().toLowerCase(java.util.Locale.ROOT) + ":" + ID))
+            if (!plugin.core().settings().openSection(player, plugin.owner().getName().toLowerCase(java.util.Locale.ROOT) + ":" + ID))
                 plugin.menus().world(player, world);
         } catch (RuntimeException failure) { plugin.menus().world(player, world); }
     }

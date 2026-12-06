@@ -63,10 +63,10 @@ value-lore: |-
 cycle-lore: |-
   <gray>Maintenant : <white>{value}
   <yellow>clic gauche : suivant, clic droit : précédent
-help-player: <gold>Mondes</gold> <gray>/{label} - sélecteur de monde{label} tp WORLD | /{label} Fraie /{label} arrivée apparition
+help-player: <gold>Mondes</gold> <gray>/{label} - sélecteur de monde{label} tp WORLD | /{label} Fraie /{label} arrivée apparition | /{label} visit [NOM] | /{label} leave
 help-admin: '<gray>Admin: {label} administrateur , liste , info WORLD , créer , importer , charger WORLD , décharger WORLD
   , supprimer WORLD , regen WORLD , clone WORLD NEW , ensemble WORLD PROPERTY VALUE , éditer WORLD , lien WORLD, fin TARGET
-  , groupes , recharger'
+  , groupes , recharger | /{label} template list|create|open|close'
 usage-info: <gray>/{label} info WORLD
 usage-create: <gray>/{label} création NAME [normal|nether|end|flat|void|amplified|large-biomes] [seed:SEED] [generator:Plugin:id]
   [biomes:Plugin:id] [structures:false] [with-nether] [with-end] [group:GROUP] [min-y:-128 height:512]
@@ -137,7 +137,7 @@ no-safe-spot: <red>Aucun endroit sûr trouvé en {world} près de la cible. Dema
 teleported: <green>Bienvenue à {world}
 evacuated: <yellow>{world} a été fermé, vous avez été déplacé dans le monde principal.
 portal-unlinked: <red>Ce monde n'a aucune dimension liée pour ce portail.
-sent: <green>{player} est en route pour {world}.
+sent: "<green>{player} est arrivé dans {world}."
 group-switched: '<gray>Groupe d''inventaire : <yellow>{group}'
 group-failed: <red>Votre inventaire ne pouvait pas être changé pour ce groupe mondial, donc rien n'a changé. S'il vous plaît,
   dites à un administrateur.
@@ -433,7 +433,7 @@ commands:
         name: unload
         aliases: []
         description: Décharge un monde
-        usage: WORLD
+        usage: "MONDE [confirm]"
       delete:
         name: delete
         aliases: []
@@ -481,10 +481,12 @@ commands:
         name: template
         aliases: []
         description: "Gérer les modèles de mondes à visiter"
+        usage: "list | create NOM flat|island SECONDS locked|kit | open NOM | close NOM"
       visit:
         name: visit
         aliases: []
         description: "Visiter un modèle ou afficher les modèles disponibles"
+        usage: "[NOM]"
       leave:
         name: leave
         aliases: []
@@ -566,6 +568,9 @@ panel-option-every-visit: "À chaque visite"
 panel-option-same: "Même graine"
 panel-option-random: "Graine aléatoire"
 features:
+  groups-new-family: "Attribuer un groupe distinct à chaque nouveau monde et ses dimensions."
+  entry-rules-allow-without-economy: "Autoriser les mondes payants si l’économie est indisponible."
+  reset-notify-success: "Avertir les admins après une réinitialisation réussie."
   management: "Créer, importer, charger, décharger, cloner, régénérer et supprimer des mondes"
   groups: "Inventaires séparés par groupe de mondes"
   selector: "Sélecteur de mondes et commandes de voyage pour les joueurs"
@@ -581,7 +586,7 @@ features:
   build-height: "Hauteur de construction personnalisée pour les nouveaux mondes"
   admin-menu: "Menu d'administration, menu du monde et dialogue des réglages"
   audit: "Une ligne par action d’admin dans plugins/VystormWorlds/log (qui, quand, monde, commande exacte)"
-  tutorial: "Tutoriel dans le menu principal de Core ; nécessite un redémarrage"
+  tutorial: "Afficher le tutoriel dans le menu Core après rechargement."
   autoload: "Charger au démarrage les mondes marqués autoload"
   adopt-loaded-worlds: "Ajouter les mondes chargés absents de worlds.yml"
   arrival-title: "Titre avec le nom du monde à l'arrivée"
@@ -634,6 +639,9 @@ w-border-center-desc: "Centre de la bordure : le spawn ou X Z."
 w-border-event-desc: "Quand la bordure rétrécit pour un événement puis s'agrandit."
 panel-exact-price-desc: "Saisir un prix d'entrée exact de n'importe quelle taille."
 feature-names:
+  groups-new-family: "Un groupe par nouvelle famille"
+  entry-rules-allow-without-economy: "Entrée sans économie"
+  reset-notify-success: "Avis de réinitialisation"
   management: "Gestion des mondes"
   groups: "Groupes de mondes"
   selector: "Sélecteur de mondes"
@@ -790,3 +798,42 @@ badge-price: "Taxe d’entrée"
 badge-limit: "Limite"
 badge-reset: "Réinit."
 badge-height: "Hauteur perso"
+
+main-menu: "Menu principal"
+page-previous: "Page précédente"
+create-biomes: "Fournisseur de biomes (facultatif, Plugin[:id])"
+send-failed: "Impossible de téléporter {player} vers {world}."
+unload-confirm: "{world} contient {players} joueur(s). Confirmez avec /{label} unload {world} confirm."
+panel-hub: "Accueil"
+usage-unload: "<gray>/{label} unload MONDE [confirm]"
+clone-height: "Les mondes à hauteur personnalisée ne peuvent pas être clonés."
+height-companions: "Créez les dimensions associées séparément après le redémarrage."
+save-retry: "Paramètres actifs en mémoire. Échec de sauvegarde. Consultez la console et réappliquez avant de redémarrer. /worlds reload retry-save"
+group-first: "Vos affaires séparées restent dans le groupe {group}. Retournez dans un monde de ce groupe pour les retrouver."
+visit-warning: "Retour dans {seconds} secondes."
+clone-reset: "Réinitialisation automatique désactivée. Pour activer : /worlds set {world} reset {schedule}"
+title-preference: "Titres d’arrivée : {value}"
+border-location: "Centre : {x}, {z}. Fin du recul dans {minutes} min, restauration dans {restore} min."
+try-spawn: "Votre dernière position dans {world} est dangereuse. Aller au point d’apparition ?"
+economy-offline: "Entrée : {price}. Économie indisponible."
+return-copy: "{world} est de nouveau ouvert. Revenir à votre position ?"
+regen-failed: "Échec de l’archivage de {world}. Consultez le journal avant de le charger."
+template-limit: "Les huit places sont prises. Retirer une recette : /worlds template retire NOM."
+template-in-use: "La recette a changé ou des visites sont en cours. Réessayez ensuite."
+retire-template: "Retirer la recette {template} ?"
+template-retired: "Recette {template} retirée."
+reset-maintenance: "Ce monde nécessite un redémarrage après réinitialisation. Réglez reset.maintenance-window sur true dans worlds.yml et rechargez."
+restore-refused: "Restauration refusée. Vérifiez le nom, les métadonnées et la console."
+restored-world: "{world} restauré. Chargez-le avec /worlds load {world}."
+backup-preview: "Toutes les sauvegardes : {size}. Sauvegardes de suppression pour {world} : {names}"
+backup-pruned: "{count} sauvegardes supprimées."
+backup-confirm: "Saisissez {world} pour supprimer les sauvegardes affichées."
+backup-error: "Échec de maintenance des sauvegardes de {world}. Consultez la console."
+portal-approved: "Reprenez le portail sous une minute pour entrer dans {world} au prix indiqué."
+load-generator-detail: "Vérifiez le générateur, le fournisseur de biomes et leur configuration de démarrage."
+load-height-detail: "Vérifiez la prise en charge de la hauteur et redémarrez avec le pack de dimension installé."
+load-log-detail: "Consultez le journal du serveur."
+group-preview: "Séparation proposée : {parts}. Nouvellement séparés : {added}. Désormais partagés : {removed}. Les sauvegardes sont conservées."
+backup-kept: "Sauvegarde activée."
+backup-skipped: "Sauvegarde désactivée. Aucune copie de récupération."
+reset-alerts: "Alertes de réinitialisation : {value}"

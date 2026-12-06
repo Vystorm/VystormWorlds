@@ -33,11 +33,11 @@ class WorldsSwitchesTest {
         return config;
     }
 
-    private static WorldsPlugin plugin(YamlConfiguration config, Lang lang) {
-        WorldsPlugin plugin = mock(WorldsPlugin.class);
-        when(plugin.getName()).thenReturn("VystormWorlds");
-        if (!Boolean.getBoolean("paper1206")) when(plugin.namespace()).thenReturn("vystormworlds");
-        when(plugin.getConfig()).thenReturn(config);
+    private static FullMode plugin(YamlConfiguration config, Lang lang) {
+        FullMode plugin = TestCore.worlds();
+        when(plugin.owner().getName()).thenReturn("VystormWorlds");
+        if (!Boolean.getBoolean("paper1206")) when(plugin.owner().namespace()).thenReturn("vystormworlds");
+        when(plugin.owner().getConfig()).thenReturn(config);
         when(plugin.lang()).thenReturn(lang);
         when(plugin.registry()).thenReturn(mock(WorldRegistry.class));
         return plugin;
@@ -93,7 +93,7 @@ class WorldsSwitchesTest {
         CommandSender console = mock(CommandSender.class);
         when(console.hasPermission(anyString())).thenReturn(true);
         new WorldsCommand(plugin(shipped(), lang)).run(console, "worlds", new String[]{"unload"});
-        verify(lang).send(console, "usage-world", "label", "worlds", "sub", "unload");
+        verify(lang).send(console, "usage-unload", "label", "worlds");
         verify(lang, never()).send(console, Features.OFF);
     }
 
@@ -122,23 +122,23 @@ class WorldsSwitchesTest {
     }
 
     @Test void givenReload_whenASwitchChanged_thenCommandListsAreRefreshedAndNothingIsRegisteredAgain() throws Exception {
-        WorldsPlugin plugin = mock(WorldsPlugin.class, CALLS_REAL_METHODS);
+        FullMode plugin = new FullMode(mock(org.bukkit.plugin.java.JavaPlugin.class));
         YamlConfiguration[] config = {shipped()};
-        doAnswer(invocation -> config[0]).when(plugin).getConfig();
-        doNothing().when(plugin).reloadConfig();
+        doAnswer(invocation -> config[0]).when(plugin.owner()).getConfig();
+        doNothing().when(plugin.owner()).reloadConfig();
         var core = mock(Vystorm.vystorm_core.API.class);
         var commands = mock(Vystorm.vystorm_core._uiMethods.commands.CommandInterface.class);
         when(core.command()).thenReturn(commands);
         WorldRegistry registry = mock(WorldRegistry.class);
         when(registry.load()).thenReturn(true);
         for (var entry : java.util.Map.of("core", (Object) core, "registry", registry).entrySet()) {
-            var field = WorldsPlugin.class.getDeclaredField(entry.getKey());
+            var field = FullMode.class.getDeclaredField(entry.getKey());
             field.setAccessible(true);
             field.set(plugin, entry.getValue());
         }
         plugin.reload();
         verify(commands, never()).refresh();
-        doAnswer(invocation -> { config[0] = with(Features.FAVORITES, false); return null; }).when(plugin).reloadConfig();
+        doAnswer(invocation -> { config[0] = with(Features.FAVORITES, false); return null; }).when(plugin.owner()).reloadConfig();
         plugin.reload();
         verify(commands, times(1)).refresh();
         verify(commands, never()).register(any(), any(), any());
@@ -161,7 +161,7 @@ class WorldsSwitchesTest {
         WorldSettings settings = new WorldSettings("farm");
         settings.hunger = false;
         for (boolean on : new boolean[]{false, true}) {
-            WorldsPlugin plugin = plugin(with(Features.WORLD_RULES, on), mock(Lang.class));
+            FullMode plugin = plugin(with(Features.WORLD_RULES, on), mock(Lang.class));
             when(plugin.settings(world)).thenReturn(settings);
             FoodLevelChangeEvent event = hungerEvent(player);
             new PlayerRules(plugin).hunger(event);
@@ -193,7 +193,7 @@ class WorldsSwitchesTest {
     }
 
     @Test void givenPortalsOff_whenPortalUsed_thenVanillaBehaviour() {
-        WorldsPlugin plugin = plugin(with(Features.PORTALS, false), mock(Lang.class));
+        FullMode plugin = plugin(with(Features.PORTALS, false), mock(Lang.class));
         PlayerPortalEvent event = mock(PlayerPortalEvent.class);
         Location from = mock(Location.class);
         when(from.getWorld()).thenReturn(mock(World.class));

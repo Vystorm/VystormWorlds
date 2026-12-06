@@ -48,6 +48,7 @@ final class WorldsPanel {
         Result state(Player player, boolean admin, String key, String value);
         Result set(Player player, String world, String key, String value);
         Result favorite(Player player, String world);
+        boolean canTravel(Player player, String world);
         void go(Player player, String action, String world);
         /** {@code /worlds arrival spawn|last} from the selector (1.20.0). */
         default Result arrival(Player player, String choice) { return Result.ok(); }
@@ -61,6 +62,10 @@ final class WorldsPanel {
     }
 
     static Panel overview(PanelContext ctx, Overview o, Actions actions) {
+        return overview(ctx, o, actions, true);
+    }
+
+    static Panel overview(PanelContext ctx, Overview o, Actions actions, boolean favoritesOn) {
         Panel panel = Panel.page(ctx.text(o.admin() ? "vmenu-admin" : "vmenu-worlds"))
                 .subtitle(ctx.text(o.admin() ? "vmenu-admin-desc" : "vmenu-worlds-desc"))
                 .icon(Ui.item(o.admin() ? Material.COMPASS : Material.FILLED_MAP)).size(Panel.Size.LARGE);
@@ -92,13 +97,26 @@ final class WorldsPanel {
                     .onSelect((a, name) -> refresh(a, actions.state(a.player(), false, "selected", name)));
             body.child(list.grow(2));
         }
-        if (chosen != null) body.child(detail(ctx, chosen, o, actions).grow(3));
+        if (chosen != null) body.child(detail(ctx, chosen, o, actions, favoritesOn).grow(3));
         if (o.admin()) panel.children(Ui.badge(o.tps()).id("server-performance"), body);
-        else panel.child(Ui.tabs("world-filter")
-                .tab("all", ctx.text("panel-all"), o.favorites() ? Ui.col() : body)
-                .tab("favorites", ctx.text("panel-favorites"), o.favorites() ? body : Ui.col())
-                .select(o.favorites() ? "favorites" : "all")
-                .onTab((a, tab) -> refresh(a, actions.state(a.player(), false, "favorites", Boolean.toString(tab.equals("favorites"))))));
+        else {
+            var tabs = Ui.tabs("world-filter");
+            if (o.favorites()) inactiveTab(tabs, "all", ctx.text("panel-all"));
+            else tabs.tab("all", ctx.text("panel-all"), body);
+            if (favoritesOn) {
+                if (o.favorites()) tabs.tab("favorites", ctx.text("panel-favorites"), body);
+                else inactiveTab(tabs, "favorites", ctx.text("panel-favorites"));
+            }
+            inactiveTab(tabs, "hub", ctx.text("panel-hub"));
+            panel.child(tabs.select(o.favorites() ? "favorites" : "all")
+                    .onTab((a, tab) -> {
+                        if (tab.equals("hub")) {
+                            a.closeAndThen(p -> actions.go(p, "hub", ""));
+                            return Result.ok();
+                        }
+                        return refresh(a, actions.state(a.player(), false, "favorites", Boolean.toString(tab.equals("favorites"))));
+                    }));
+        }
         if (!o.admin() && !o.arrival().isEmpty())
             panel.child(Ui.select("arrival", ctx.text("arrival-label"))
                     .option("last", ctx.text("arrival-option-last")).option("spawn", ctx.text("arrival-option-spawn"))
@@ -126,8 +144,15 @@ final class WorldsPanel {
         return panel;
     }
 
-    private static Ui.Box detail(PanelContext ctx, Row row, Overview o, Actions actions) {
-        Ui.Box box = Ui.col().gap(6).children(Ui.heading(row.title()), Ui.text(row.description()), stats(ctx, row, o.admin()));
+    private static void inactiveTab(Ui.Tabs tabs, String id, String label) {
+        try { tabs.lazyTab(id, label); }
+        catch (NoSuchMethodError olderCore) { tabs.tab(id, label, Ui.col()); }
+    }
+
+    private static Ui.Box detail(PanelContext ctx, Row row, Overview o, Actions actions, boolean favoritesOn) {
+        Ui.Box box = Ui.col().gap(6).child(Ui.heading(row.title()));
+        if (!row.description().isBlank()) box.child(Ui.text(row.description()));
+        box.child(stats(ctx, row, o.admin()));
         if (!row.error().isBlank()) box.child(Ui.text(ctx.text("info-error", "error", row.error())));
         if (o.admin()) box.child(leave(ctx, actions, "edit", "button-edit-hover", Material.COMPARATOR, row.name()).primary());
         else {
@@ -138,11 +163,12 @@ final class WorldsPanel {
             if (!row.price().isEmpty()) box.child(Ui.text(row.price()));
             Ui.Button travel = leave(ctx, actions, "travel", "w-teleport", Material.ENDER_PEARL, row.name()).primary();
             Ui.Button spawn = leave(ctx, actions, "travel-spawn", "panel-spawn", Material.RED_BED, row.name());
-            if (row.charge()) {
-                travel.confirm(ctx.text("pay-title"), row.price());
-                spawn.confirm(ctx.text("pay-title"), row.price());
+            if (!row.access().isEmpty()) {
+                travel.disabled(true).tooltip(ctx.text(row.access()));
+                spawn.disabled(true).tooltip(ctx.text(row.access()));
             }
-            box.children(travel, spawn, Ui.toggle("favorite", ctx.text("panel-favorite")).value(row.favorite())
+            box.children(travel, spawn);
+            if (favoritesOn) box.child(Ui.toggle("favorite", ctx.text("panel-favorite")).value(row.favorite())
                     .onChange((a, value) -> refresh(a, actions.favorite(a.player(), row.name()))));
             if (o.canAdmin()) box.child(leave(ctx, actions, "edit", "button-edit-hover", Material.COMPARATOR, row.name()));
         }
@@ -181,6 +207,10 @@ final class WorldsPanel {
 
     private static Ui.Button leave(PanelContext ctx, Actions actions, String action, String label, Material icon, String world) {
         return Ui.button(action).label(ctx.text(label)).icon(Ui.item(icon)).onClick(a -> {
+            if ((action.equals("travel") || action.equals("travel-spawn")) && !actions.canTravel(a.player(), world)) {
+                a.refresh();
+                return Result.ok();
+            }
             a.closeAndThen(player -> actions.go(player, action, world));
             return Result.ok();
         });

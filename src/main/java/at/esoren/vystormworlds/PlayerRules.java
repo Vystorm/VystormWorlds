@@ -35,15 +35,18 @@ import org.bukkit.persistence.PersistentDataType;
  * Core saves and restores the player there itself.
  */
 final class PlayerRules implements Listener {
-    private final WorldsPlugin plugin;
-    private final NamespacedKey stampKey, flyKey, unlockedKey;
+    private final FullMode plugin;
+    private final Set<String> missingEconomy = new java.util.HashSet<>();
+    private final NamespacedKey stampKey, flyKey, unlockedKey, previousModeKey;
+    private final Map<UUID, Long> lastTitle = new HashMap<>();
     private final Map<UUID, Location> origins = new HashMap<>();
 
-    PlayerRules(WorldsPlugin plugin) {
+    PlayerRules(FullMode plugin) {
         this.plugin = plugin;
-        stampKey = new NamespacedKey(plugin, "group");
-        flyKey = new NamespacedKey(plugin, "fly_granted");
-        unlockedKey = new NamespacedKey(plugin, "unlocked");
+        previousModeKey = new NamespacedKey(plugin.owner(), "previous_game_mode");
+        stampKey = new NamespacedKey(plugin.owner(), "group");
+        flyKey = new NamespacedKey(plugin.owner(), "fly_granted");
+        unlockedKey = new NamespacedKey(plugin.owner(), "unlocked");
     }
 
     // ------------------------------------------------------------------ Core worlds
@@ -81,7 +84,7 @@ final class PlayerRules implements Listener {
     Access.Viewer viewer(Player player, WorldSettings world) {
         boolean economy = world.price > 0 && Money.available();
         // entry-rules.enabled false (1.17.0): nobody is held back by permission, limit or price
-        boolean bypass = player.hasPermission("vystormworlds.bypass") || !Features.on(plugin.getConfig(), Features.ENTRY_RULES);
+        boolean bypass = player.hasPermission("vystormworlds.bypass") || !Features.on(plugin.owner().getConfig(), Features.ENTRY_RULES);
         return new Access.Viewer(bypass,
                 player.hasPermission(Access.permission(world.name)) || player.hasPermission("vystormworlds.enter.*"),
                 unlocked(player, world.name), economy, economy && Money.has(player, world.price));
@@ -89,10 +92,18 @@ final class PlayerRules implements Listener {
 
     /** Access check for a player entering a world (players already inside are not counted twice). */
     Access.Result access(Player player, WorldSettings settings, World world) {
+        if (world != null && world.equals(player.getWorld())) return Access.Result.OK;
         int players = 0;
         if (world != null) for (Player other : world.getPlayers())
             if (!other.equals(player) && !other.hasPermission("vystormworlds.bypass")) players++;
-        return Access.check(settings, world != null, viewer(player, settings), players);
+        Access.Viewer viewer = viewer(player, settings);
+        Access.Result result = Access.check(settings, world != null, viewer, players);
+        if (settings.price > 0 && !viewer.economy()) {
+            if (missingEconomy.add(settings.name)) plugin.owner().getLogger().warning("Economy unavailable for priced world " + settings.name);
+            if (result == Access.Result.OK && !viewer.bypass() && !("once".equals(settings.priceMode) && viewer.unlocked())
+                    && !plugin.owner().getConfig().getBoolean("entry-rules.allow-without-economy", true)) return Access.Result.NO_ECONOMY;
+        } else missingEconomy.remove(settings.name);
+        return result;
     }
 
     void explain(Player player, WorldSettings settings, Access.Result result) {
@@ -100,6 +111,7 @@ final class PlayerRules implements Listener {
             case NOT_LOADED -> plugin.lang().send(player, "not-loaded", "world", settings.name);
             case NO_PERMISSION -> plugin.lang().send(player, "no-entry", "world", settings.name);
             case FULL -> plugin.lang().send(player, "world-full", "world", settings.name, "limit", settings.playerLimit);
+            case NO_ECONOMY -> plugin.lang().send(player, "economy-offline", "price", Money.format(settings.price));
             case NO_MONEY -> plugin.lang().send(player, "too-poor", "world", settings.name, "price", Money.format(settings.price));
             default -> { }
         }
@@ -110,11 +122,10 @@ final class PlayerRules implements Listener {
     /**
      * Refusing the way into a world goes through Core's stages: PROTECT, so no other Vystorm plugin acts on a
      * teleport that is not allowed. It does not see a cancelled teleport. {@link #entered} stays a Bukkit listener at
-     * MONITOR: it takes the price as late as possible and cancels if the money is gone, which a handler of Core's
-     * OBSERVE stage may not do.
+     * MONITOR: it validates the quoted price before travel. The changed-world handler collects it after the inventory swap.
      */
     void handleSharedEvents(Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages stages) {
-        stages.handle(plugin, PlayerTeleportEvent.class, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.PROTECT, this::checkEntry);
+        stages.handle(plugin.owner(), PlayerTeleportEvent.class, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.PROTECT, this::checkEntry);
     }
 
     /** Stage PROTECT, registered in {@link #handleSharedEvents}. */
@@ -122,11 +133,57 @@ final class PlayerRules implements Listener {
         Location to = event.getTo();
         if (to == null || to.getWorld() == null || to.getWorld().equals(event.getFrom().getWorld())) return;
         WorldSettings settings = plugin.settings(to.getWorld());
-        if (settings == null || coreWorld(to.getWorld())) return;
+        if (settings == null || coreWorld(to.getWorld()) || to.getWorld().equals(returning.get(event.getPlayer().getUniqueId()))) return;
         Access.Result result = access(event.getPlayer(), settings, to.getWorld());
         if (result == Access.Result.OK || result == Access.Result.PAY) return;
         event.setCancelled(true);
         explain(event.getPlayer(), settings, result);
+    }
+
+    private record Quote(Player player, World world, double price, Runnable retry) {}
+    private record PortalConsent(World from, World to, double price, long expires, boolean approved) {
+        boolean matches(World origin, World destination, double fee) {
+            return from.equals(origin) && to.equals(destination) && price == fee && System.currentTimeMillis() < expires;
+        }
+    }
+
+    private final Map<UUID, PortalConsent> portalConsent = new HashMap<>();
+
+    private boolean portalApproved(PlayerTeleportEvent event, WorldSettings destination) {
+        if (event.getCause() != PlayerTeleportEvent.TeleportCause.NETHER_PORTAL && event.getCause() != PlayerTeleportEvent.TeleportCause.END_PORTAL) return true;
+        Player player = event.getPlayer();
+        UUID id = player.getUniqueId();
+        World from = event.getFrom().getWorld(), to = event.getTo().getWorld();
+        PortalConsent existing = portalConsent.get(id);
+        if (existing != null && existing.matches(from, to, destination.price)) return existing.approved();
+        PortalConsent pending = new PortalConsent(from, to, destination.price, System.currentTimeMillis() + 60_000, false);
+        portalConsent.put(id, pending);
+        plugin.tasks().later(1L, () -> {
+            if (!player.isOnline() || !from.equals(player.getWorld()) || portalConsent.get(id) != pending) return;
+            plugin.dialogs().confirm(plugin.owner(), player, plugin.lang().plain(player, "pay-title"),
+                    plugin.lang().plain(player, "pay-question", "world", Menus.plain(destination), "price", Money.format(pending.price())),
+                    () -> {
+                        if (portalConsent.replace(id, pending, new PortalConsent(from, to, pending.price(), System.currentTimeMillis() + 60_000, true)))
+                            plugin.lang().send(player, "portal-approved", "world", destination.name);
+                    }, () -> portalConsent.remove(id, pending), Player::isOnline);
+        });
+        return false;
+    }
+
+    private Quote activeQuote;
+    private record Charge(PlayerTeleportEvent event, World from, World to, double amount, boolean once) {}
+    private final Map<UUID, Charge> charges = new HashMap<>();
+    private final Map<UUID, World> returning = new HashMap<>();
+
+    // The safe destination chunk is loaded. Scope the quote to this synchronous Bukkit event dispatch.
+    boolean quotedTeleport(Player player, Location spot, double price, Runnable retry) {
+        Quote previous = activeQuote;
+        activeQuote = new Quote(player, spot.getWorld(), price, retry);
+        try {
+            return player.teleport(spot, PlayerTeleportEvent.TeleportCause.PLUGIN);
+        } finally {
+            activeQuote = previous;
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -135,14 +192,16 @@ final class PlayerRules implements Listener {
         Player player = event.getPlayer();
         if (to == null || to.getWorld() == null || to.getWorld().equals(event.getFrom().getWorld())) return;
         WorldSettings settings = plugin.settings(to.getWorld());
-        if (settings != null && !coreWorld(to.getWorld()) && Access.charges(settings, viewer(player, settings))) {
-            if (!Money.withdraw(player, settings.price)) {
+        charges.remove(player.getUniqueId());
+        if (!to.getWorld().equals(returning.get(player.getUniqueId())) && settings != null && !coreWorld(to.getWorld()) && Access.charges(settings, viewer(player, settings))) {
+            if (!portalApproved(event, settings)) { event.setCancelled(true); return; }
+            Quote quote = activeQuote;
+            if (quote != null && quote.player().equals(player) && (!quote.world().equals(to.getWorld()) || quote.price() != settings.price)) {
                 event.setCancelled(true);
-                plugin.lang().send(player, "too-poor", "world", settings.name, "price", Money.format(settings.price));
+                if (quote.world().equals(to.getWorld())) plugin.tasks().now(quote.retry());
                 return;
             }
-            if ("once".equals(settings.priceMode)) unlock(player, settings.name);
-            plugin.lang().send(player, "paid", "world", Menus.title(settings), "price", Money.format(settings.price));
+            charges.put(player.getUniqueId(), new Charge(event, event.getFrom().getWorld(), to.getWorld(), settings.price, "once".equals(settings.priceMode)));
         }
         if (!coreWorld(event.getFrom().getWorld()) && !inVisit(player)) plugin.teleports().remember(player, event.getFrom());
         origins.put(player.getUniqueId(), event.getFrom().clone());
@@ -152,16 +211,37 @@ final class PlayerRules implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void changedWorld(PlayerChangedWorldEvent event) {
-        arrive(event.getPlayer());
+        Player player = event.getPlayer();
+        portalConsent.remove(player.getUniqueId());
+        Charge charge = charges.remove(player.getUniqueId());
+        if (!arrive(player)) return;
+        if (charge != null && !charge.event().isCancelled() && charge.from().equals(event.getFrom()) && charge.to().equals(player.getWorld())) {
+            WorldSettings settings = plugin.settings(charge.to());
+            if (!Money.withdraw(player, charge.amount())) {
+                plugin.lang().send(player, "too-poor", "world", settings.name, "price", Money.format(charge.amount()));
+                returnToOrigin(player, origins.remove(player.getUniqueId()));
+                return;
+            }
+            if (charge.once()) unlock(player, settings.name);
+            plugin.lang().send(player, "paid", "world", Menus.title(settings), "price", Money.format(charge.amount()));
+        }
         announce(event.getPlayer());
         plugin.explored(event.getPlayer());
+        if (plugin.resets() != null) plugin.resets().onEntry(event.getPlayer());
+        if (plugin.borders() != null) plugin.borders().onEntry(event.getPlayer());
     }
 
     /** Title with the world's display name and its description when a player arrives in another world (arrival-title). */
     void announce(Player player) {
-        if (!plugin.getConfig().getBoolean("arrival-title", true) || coreWorld(player.getWorld()) || inVisit(player)) return;
+        if (!plugin.owner().getConfig().getBoolean("arrival-title", true) || coreWorld(player.getWorld()) || inVisit(player)) return;
         WorldSettings settings = plugin.settings(player.getWorld());
         if (settings == null) return;
+        var data = player.getPersistentDataContainer();
+        if (data != null && data.has(new NamespacedKey(plugin.owner(), "hide_arrival_title"), PersistentDataType.BYTE)) return;
+        long now = System.currentTimeMillis();
+        Long previous = lastTitle.get(player.getUniqueId());
+        if (previous != null && now - previous < 3700) return;
+        lastTitle.put(player.getUniqueId(), now);
         plugin.core().compat().platform().showTitle(player, net.kyori.adventure.title.Title.title(plugin.lang().component(player, "arrival-title", "world", Menus.title(settings)), subtitle(settings),
                 net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(400), java.time.Duration.ofMillis(2500), java.time.Duration.ofMillis(800))));
     }
@@ -177,40 +257,43 @@ final class PlayerRules implements Listener {
     public void join(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         WorldSettings settings = plugin.settings(player.getWorld());
-        if (settings != null && settings.permission && Features.on(plugin.getConfig(), Features.ENTRY_RULES) && !coreWorld(player.getWorld()) && !player.hasPermission("vystormworlds.bypass")
+        if (settings != null && settings.permission && Features.on(plugin.owner().getConfig(), Features.ENTRY_RULES) && !coreWorld(player.getWorld()) && !player.hasPermission("vystormworlds.bypass")
                 && !player.hasPermission(Access.permission(settings.name)) && !player.hasPermission("vystormworlds.enter.*")) {
             plugin.lang().send(player, "no-entry", "world", settings.name);
             player.teleport(WorldManager.fallback());
         }
         arrive(player);
         plugin.explored(player);
+        if (plugin.resets() != null) plugin.resets().onEntry(player);
+        if (plugin.borders() != null) plugin.borders().onEntry(player);
     }
 
     /** After a respawn (possibly into another world or group). */
     @EventHandler(priority = EventPriority.MONITOR)
     public void respawned(org.bukkit.event.player.PlayerRespawnEvent event) {
         // Bukkit's event runs before the player changes world; reconcile only after the respawn completes.
-        plugin.getServer().getScheduler().runTask(plugin, () -> {
+        plugin.owner().getServer().getScheduler().runTask(plugin.owner(), () -> {
             if (event.getPlayer().isOnline()) arrive(event.getPlayer());
         });
     }
 
     @EventHandler
-    public void quit(PlayerQuitEvent event) { origins.remove(event.getPlayer().getUniqueId()); }
+    public void quit(PlayerQuitEvent event) { origins.remove(event.getPlayer().getUniqueId()); lastTitle.remove(event.getPlayer().getUniqueId()); charges.remove(event.getPlayer().getUniqueId()); portalConsent.remove(event.getPlayer().getUniqueId()); }
 
     /** Group swap and arrival rules for the world the player is in now. */
-    void arrive(Player player) {
+    boolean arrive(Player player) {
         World world = player.getWorld();
-        if (coreWorld(world) || inVisit(player)) return;
-        reconcile(player);
+        if (coreWorld(world) || inVisit(player)) return true;
+        if (!reconcile(player)) return false;
         WorldSettings settings = plugin.settings(world);
         applyGameMode(player, settings);
         applyFlight(player, settings);
+        return true;
     }
 
     Set<PlayerState.Part> parts() {
         Set<PlayerState.Part> parts = EnumSet.noneOf(PlayerState.Part.class);
-        for (String raw : plugin.getConfig().getStringList("groups.separate")) {
+        for (String raw : plugin.owner().getConfig().getStringList("groups.separate")) {
             PlayerState.Part part = PlayerState.Part.parse(raw);
             if (part != null) parts.add(part);
         }
@@ -218,42 +301,69 @@ final class PlayerRules implements Listener {
     }
 
     /** Swaps the player's group state if it does not belong to the group of their world. */
-    void reconcile(Player player) {
-        if (!plugin.getConfig().getBoolean("groups.enabled", true) || player.isDead() || !player.isOnline()) return;
+    boolean reconcile(Player player) {
+        if (!plugin.owner().getConfig().getBoolean("groups.enabled", true) || player.isDead() || !player.isOnline()) return true;
         // worlds.yml unreadable: every world would look like the default group, so leave inventories alone until it is fixed
-        if (plugin.registry().error() != null) return;
+        if (plugin.registry().error() != null && plugin.registry().all().isEmpty()) return true;
         World world = player.getWorld();
-        if (coreWorld(world) || inVisit(player)) return;
+        if (coreWorld(world) || inVisit(player)) return true;
         Set<PlayerState.Part> parts = parts();
         String target = groupOf(world);
         GroupSwitcher.Result result = plugin.switcher().switchTo(new BukkitLivePlayer(player, stampKey, plugin.core().compat()), target, parts, System.currentTimeMillis());
         if (result.brokenSetAside()) {
-            plugin.getLogger().severe("Group file " + target + " of " + player.getName() + " was unreadable and set aside as .broken-*; the player starts fresh in this group. Check plugins/VystormWorlds/groups/" + player.getUniqueId());
+            plugin.owner().getLogger().severe("Group file " + target + " of " + player.getName() + " was unreadable and set aside as .broken-*; the player starts fresh in this group. Check plugins/VystormWorlds/groups/" + player.getUniqueId());
             plugin.lang().send(player, "group-file-broken", "group", target);
         }
         switch (result.outcome()) {
             case SWITCHED, SWITCHED_FIRST_VISIT -> {
-                if (plugin.getConfig().getBoolean("groups.notify", true))
+                if (result.outcome() == GroupSwitcher.Outcome.SWITCHED_FIRST_VISIT && plugin.owner().getConfig().getBoolean("groups.notify", true))
+                    plugin.lang().send(player, "group-first", "group", result.from());
+                if (plugin.owner().getConfig().getBoolean("groups.notify", true))
                     plugin.core().compat().platform().sendActionBar(player, plugin.lang().component(player, "group-switched", "group", target));
             }
             case FAILED_SAVE, FAILED_NEWER, FAILED_APPLY -> {
-                plugin.getLogger().severe("Could not switch " + player.getName() + " from group " + result.from() + " to " + target + ": " + result.detail()
+                plugin.owner().getLogger().severe("Could not switch " + player.getName() + " from group " + result.from() + " to " + target + ": " + result.detail()
                         + ". Inventory unchanged.");
                 plugin.lang().send(player, "group-failed");
                 Location origin = origins.remove(player.getUniqueId());
-                if (origin != null && origin.getWorld() != null && groupOf(origin.getWorld()).equals(result.from())) player.teleport(origin);
+                if (origin != null && origin.getWorld() != null && groupOf(origin.getWorld()).equals(result.from())) returnToOrigin(player, origin);
+                return false;
             }
             default -> { }
+        }
+        return true;
+    }
+
+    private void returnToOrigin(Player player, Location origin) {
+        if (origin == null) return;
+        World previous = returning.put(player.getUniqueId(), origin.getWorld());
+        try {
+            if (!player.teleport(origin)) plugin.owner().getLogger().warning("Return teleport refused for " + player.getName());
+        } finally {
+            if (previous == null) returning.remove(player.getUniqueId());
+            else returning.put(player.getUniqueId(), previous);
         }
     }
 
     /** world-rules.enabled (1.17.0): off = the plugin applies no game mode, flight, hunger, mob or world rule. */
-    boolean worldRules() { return Features.on(plugin.getConfig(), Features.WORLD_RULES); }
+    boolean worldRules() { return Features.on(plugin.owner().getConfig(), Features.WORLD_RULES); }
 
     void applyGameMode(Player player, WorldSettings settings) {
-        if (!worldRules() || settings == null || settings.gameMode.isEmpty() || player.hasPermission("vystormworlds.bypass.gamemode")) return;
+        var data = player.getPersistentDataContainer();
+        String previous = data.get(previousModeKey, PersistentDataType.STRING);
+        if (!worldRules() || settings == null || settings.gameMode.isEmpty() || player.hasPermission("vystormworlds.bypass.gamemode")) {
+            if (previous != null) {
+                player.setGameMode(GameMode.valueOf(previous));
+                if (player.getGameMode().name().equals(previous)) data.remove(previousModeKey);
+            }
+            return;
+        }
         GameMode mode = GameMode.valueOf(settings.gameMode.toUpperCase(Locale.ROOT));
-        if (player.getGameMode() != mode) player.setGameMode(mode);
+        if (player.getGameMode() != mode) {
+            GameMode original = player.getGameMode();
+            player.setGameMode(mode);
+            if (previous == null && player.getGameMode() == mode) data.set(previousModeKey, PersistentDataType.STRING, original.name());
+        }
     }
 
     void applyFlight(Player player, WorldSettings settings) {
@@ -293,15 +403,16 @@ final class PlayerRules implements Listener {
         String target = settings.respawnWorld;
         if (target.equalsIgnoreCase("vanilla")) return;
         if (target.isBlank()) {
-            if (!plugin.getConfig().getBoolean("respawn.same-world", true)) return;
+            if (!plugin.owner().getConfig().getBoolean("respawn.same-world", true)) return;
             WorldSettings family = plugin.registry().family(plugin.settings(died) == null ? died.getName() : plugin.settings(died).name);
             target = family == null ? died.getName() : family.name;
         }
         World world = WorldManager.loaded(target);
         if (world == null) return;
         Location spawn = Teleports.spawn(world, plugin.settings(world));
-        Location safe = world.isChunkLoaded(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4) ? Teleports.safe(spawn, 4) : spawn;
-        event.setRespawnLocation(safe == null ? spawn : safe);
+        world.getChunkAt(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4);
+        Location safe = Teleports.safe(spawn, 4);
+        if (safe != null) event.setRespawnLocation(safe);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -327,6 +438,6 @@ final class PlayerRules implements Listener {
 
     /** Re-checks every online player, e.g. after the group setup changed. */
     void recheckAll() {
-        for (Player player : List.copyOf(plugin.getServer().getOnlinePlayers())) arrive(player);
+        for (Player player : List.copyOf(plugin.owner().getServer().getOnlinePlayers())) arrive(player);
     }
 }

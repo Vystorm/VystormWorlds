@@ -33,16 +33,33 @@ final class AuditLog {
     private final Supplier<ZonedDateTime> clock;
     private final Consumer<Runnable> async;
     private final Map<String, Line> last = new HashMap<>();
-    private final Object writing = new Object();
+    private final java.util.Deque<Runnable> writes = new java.util.ArrayDeque<>();
+    private boolean draining;
 
     AuditLog(Path folder, Supplier<ZonedDateTime> clock, Consumer<Runnable> async) {
         this.folder = folder;
         this.clock = clock;
         this.async = async;
+        if (Files.isDirectory(folder)) {
+            try (var logs = Files.list(folder)) {
+                for (Path log : logs.filter(p -> p.getFileName().toString().matches("[0-9]{4}-[0-9]{2}\\.log")).sorted(java.util.Comparator.reverseOrder()).limit(2).sorted().toList()) {
+                    try (var lines = Files.lines(log)) { lines.forEach(this::restore); }
+                }
+            } catch (IOException | java.io.UncheckedIOException failure) {
+                java.util.logging.Logger.getLogger("VystormWorlds").warning("Could not read audit history: " + failure);
+            }
+        }
     }
 
-    static AuditLog of(WorldsPlugin plugin) {
-        return new AuditLog(plugin.getDataFolder().toPath().resolve("log"), () -> ZonedDateTime.now(ZoneId.systemDefault()),
+    private void restore(String text) {
+        String[] parts = text.split(" ", 5);
+        if (parts.length != 5 || !WorldSettings.validName(parts[3]) || !parts[4].startsWith("DONE ")) return;
+        String actor = parts[2].split("[(]", 2)[0];
+        last.put(WorldRegistry.key(parts[3]), new Line(parts[0] + " " + parts[1], actor, parts[3], parts[4].substring(5)));
+    }
+
+    static AuditLog of(FullMode plugin) {
+        return new AuditLog(plugin.owner().getDataFolder().toPath().resolve("log"), () -> ZonedDateTime.now(ZoneId.systemDefault()),
                 work -> plugin.tasks().async(work));
     }
 
@@ -56,21 +73,36 @@ final class AuditLog {
         String actor = actorId == null ? "CONSOLE" : actorName + "(" + actorId + ")";
         Line line = new Line(TIME.format(now), actor, world == null ? "" : world, clean(action));
         if (!enabled) return line;
-        if (!line.world().isEmpty()) last.put(WorldRegistry.key(line.world()), new Line(line.time(), actorName == null ? "CONSOLE" : actorName, line.world(), line.action()));
+        boolean completed = !line.action().startsWith("ATTEMPT ") && !line.action().startsWith("FAILED ");
+        if (completed && !line.world().isEmpty()) last.put(WorldRegistry.key(line.world()), new Line(line.time(), actorName == null ? "CONSOLE" : actorName, line.world(), line.action().startsWith("DONE ") ? line.action().substring(5) : line.action()));
         Path file = folder.resolve(MONTH.format(now) + ".log");
         String text = line.text() + System.lineSeparator();
-        async.accept(() -> append(file, text));
+        synchronized (writes) {
+            writes.addLast(() -> append(file, text));
+            if (draining) return line;
+            draining = true;
+        }
+        async.accept(this::drain);
         return line;
     }
 
-    private void append(Path file, String text) {
-        synchronized (writing) {
-            try {
-                Files.createDirectories(file.getParent());
-                Files.writeString(file, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-            } catch (IOException failure) {
-                java.util.logging.Logger.getLogger("VystormWorlds").warning("Could not write the audit log " + file + ": " + failure.getMessage());
+    private void drain() {
+        while (true) {
+            Runnable write;
+            synchronized (writes) {
+                write = writes.pollFirst();
+                if (write == null) { draining = false; return; }
             }
+            write.run();
+        }
+    }
+
+    private void append(Path file, String text) {
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException failure) {
+            java.util.logging.Logger.getLogger("VystormWorlds").warning("Could not write the audit log " + file + ": " + failure.getMessage());
         }
     }
 
