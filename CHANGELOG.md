@@ -1,3 +1,8 @@
+## 1.22.2 — 2026-12-07
+
+- Requires Vystorm Core again (the no-Core Lite mode was removed).
+- Border event warnings and the world reset countdown no longer write chat lines. A bell (warnings and countdown) or a beacon sound (border back to normal) plays and the text shows in the action bar. Set `border-events.chat: true` or `reset.chat-warnings: true` to get the old chat lines back.
+
 ## 1.22.1 — 2026-12-06
 
 - Invalid registry edits now leave the current worlds active. Partial inventory-group saves preserve gear from temporarily disabled categories.

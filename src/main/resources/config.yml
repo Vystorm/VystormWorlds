@@ -103,10 +103,15 @@ border-events:
   minutes: 10
   # How long it stays small before growing back (0-1440 minutes).
   hold-minutes: 10
+  # Border events explain themselves (bell, beacon sound, the moving border); warnings show in the action bar.
+  # true: the warnings also go to chat as they did before (old behaviour).
+  chat: false
 
 reset:
   # Tell online admins when a scheduled reset succeeds.
   notify-success: true
+  # Reset countdown for players in the world: bell plus action bar. true: as a chat line instead (old behaviour).
+  chat-warnings: false
   # Scheduled world resets: set a schedule per world with /worlds set WORLD reset "daily 04:00" (also
   # "weekly mon 04:00", "every 3 days 04:00" or "off") and the seed with /worlds set WORLD reset-seed same|random.
   # Players in the world are warned 10 minutes and 1 minute before; then the world is regenerated like /worlds regen

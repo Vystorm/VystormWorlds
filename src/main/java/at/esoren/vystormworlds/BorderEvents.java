@@ -92,6 +92,12 @@ final class BorderEvents {
         warned.keySet().retainAll(present);
     }
 
+    /** Action bar line; the old chat line only with {@code border-events.chat: true} (default off: events explain themselves). */
+    private void notice(Player player, String key, Object... args) {
+        if (plugin.owner().getConfig().getBoolean("border-events.chat", false)) plugin.lang().send(player, key, args);
+        else plugin.lang().actionBar(player, key, args);
+    }
+
     private int percent() { return Math.clamp(plugin.owner().getConfig().getInt("border-events.shrink-to-percent", 25), 1, 99); }
     private int minutes() { return Math.clamp(plugin.owner().getConfig().getInt("border-events.minutes", 10), 1, 240); }
     private int hold() { return Math.clamp(plugin.owner().getConfig().getInt("border-events.hold-minutes", 10), 0, 1440); }
@@ -100,7 +106,11 @@ final class BorderEvents {
         World world = WorldManager.loaded(w.name);
         if (world == null) return;
         long to = Math.round(target(w.border, percent()));
-        for (Player player : world.getPlayers()) plugin.lang().send(player, "border-warning", "world", w.name, "minutes", minutes, "size", to);
+        // The warning is a bell and a short action bar line (the border itself is the visible event), not chat.
+        for (Player player : world.getPlayers()) {
+            try { player.playSound(player.getLocation(), "minecraft:block.bell.use", 0.8f, 0.8f); } catch (RuntimeException | LinkageError noSound) { /* cue is optional */ }
+            notice(player, "border-warning", "world", w.name, "minutes", minutes, "size", to);
+        }
     }
 
     /** Starts the shrinking event now; false when the world is not loaded or has no border size. */
@@ -128,7 +138,7 @@ final class BorderEvents {
         if (event == null) return;
         Location centre = world.getWorldBorder().getCenter();
         long minutes = Math.max(0, Math.ceilDiv(event.shrinkEnds() - System.currentTimeMillis(), 60_000L));
-        plugin.lang().send(player, "border-location", "x", centre.getBlockX(), "z", centre.getBlockZ(), "minutes", minutes,
+        notice(player, "border-location", "x", centre.getBlockX(), "z", centre.getBlockZ(), "minutes", minutes,
                 "restore", Math.max(0, Math.ceilDiv(event.restoreAt() - System.currentTimeMillis(), 60_000L)));
     }
 
@@ -140,7 +150,10 @@ final class BorderEvents {
         Running event = running.remove(key);
         double size = w.border > 0 ? w.border : event.originalSize();
         world.getWorldBorder().setSize(size, 60L);
-        for (Player player : world.getPlayers()) plugin.lang().send(player, "border-restored", "world", w.name, "size", Math.round(size));
+        for (Player player : world.getPlayers()) {
+            try { player.playSound(player.getLocation(), "minecraft:block.beacon.activate", 0.8f, 1.1f); } catch (RuntimeException | LinkageError noSound) { /* cue is optional */ }
+            notice(player, "border-restored", "world", w.name, "size", Math.round(size));
+        }
     }
 
     /** Plugin stops: running events end, borders go back to their configured size at once. */

@@ -65,13 +65,21 @@ final class WorldResets {
         ZonedDateTime due = nextReset(name);
         if (due == null) return;
         long seconds = java.time.Duration.between(ZonedDateTime.now(), due).getSeconds();
-        if (seconds > 0 && seconds <= 600) plugin.lang().send(player, "reset-warning", "world", name, "minutes", Math.ceilDiv(seconds, 60L));
+        if (seconds > 0 && seconds <= 600) warning(player, name, Math.ceilDiv(seconds, 60L));
     }
 
     private void warn(String name, int minutes) {
         World world = Bukkit.getWorld(name);
         if (world == null) return;
-        for (Player player : world.getPlayers()) plugin.lang().send(player, "reset-warning", "world", name, "minutes", minutes);
+        for (Player player : world.getPlayers()) warning(player, name, minutes);
+    }
+
+    /** Countdown in the action bar with a bell; the old chat line only with {@code reset.chat-warnings: true}. */
+    private void warning(Player player, String name, long minutes) {
+        try { player.playSound(player.getLocation(), "minecraft:block.bell.use", 0.8f, 0.6f); }
+        catch (RuntimeException | LinkageError noSound) { /* cue is optional */ }
+        if (plugin.owner().getConfig().getBoolean("reset.chat-warnings", false)) plugin.lang().send(player, "reset-warning", "world", name, "minutes", minutes);
+        else plugin.lang().actionBar(player, "reset-warning", "world", name, "minutes", minutes);
     }
 
     void alerts(Player player, String value) {

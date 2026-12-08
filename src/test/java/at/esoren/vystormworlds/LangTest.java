@@ -122,8 +122,7 @@ class LangTest {
     @Test
     void pluginYmlDeclaresThePermissionsButNotTheCoreCommand() {
         YamlConfiguration plugin = YamlConfiguration.loadConfiguration(new File("src/main/resources/plugin.yml"));
-        assertFalse(plugin.getStringList("depend").contains("vystorm_core"));
-        assertTrue(plugin.getStringList("softdepend").contains("vystorm_core"));
+        assertEquals(List.of("vystorm_core"), plugin.getStringList("depend"));
         assertFalse(plugin.contains("commands.worlds"), "/worlds is registered through Vystorm Core");
         assertFalse(WorldsCommand.commandSpec(null).aliases().contains("vworlds"), "/vworlds belongs to Vystorm Core");
         for (String node : List.of("use", "admin", "bypass", "bypass.gamemode", "enter.*"))

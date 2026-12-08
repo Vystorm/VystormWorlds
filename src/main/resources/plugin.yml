@@ -3,14 +3,10 @@ version: '${version}'
 main: at.esoren.vystormworlds.WorldsPlugin
 api-version: '1.20.6'
 author: Esoren
-softdepend: [vystorm_core, Vault, VaultUnlocked, VystormPortals]
+depend: [vystorm_core]
+softdepend: [Vault, VaultUnlocked, VystormPortals]
 website: https://vystorm.net
 description: Multiworld management - create, import, link and switch worlds with separate inventories, all from menus.
-commands:
-  worldslite:
-    description: Create, load and visit ordinary worlds in Lite mode.
-    usage: /worldslite create|load|tp <name>
-    permission: vystormworlds.admin
 permissions:
   vystormworlds.use:
     description: World selector, /worlds tp, /worlds spawn and /worlds arrival.

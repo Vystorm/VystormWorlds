@@ -2,13 +2,7 @@
 
 **Multiworld management that players can actually use.** Create, import, link and manage worlds from menus, give every world its own rules, let groups of worlds keep their own inventories, and send players around with a world selector and safe teleports. One plugin for what usually takes Multiverse-Core, Multiverse-Inventories and Multiverse-NetherPortals together. Free and open source (GPL-3.0).
 
-**Full mode requires [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.66.0 or newer (free).** Paper/Purpur 1.20.6 – 26.x; tested on Paper and Purpur 26.2, Paper 1.20.6 and Spigot 26.2. Plugin bytecode requires Java 21 or newer; use the Java version required by your server (Java 25 for 26.x). Vault is optional (entry prices).
-
-## Lite mode
-
-With Core missing, disabled or below the full-mode minimum, admins can create an ordinary overworld with `/worldslite create farm` and travel to its spawn with `/worldslite tp farm`. To return, use `/worldslite tp` with the main server world's name. After a restart, run `/worldslite load farm` before visiting it. Choose a new folder name when creating a world. Lite recognises its own worlds by a marker in the world folder. These commands require `vystormworlds.admin`, granted to operators by default.
-
-Install Core and restart for the full `/worlds` command, menus, inventory groups, entry rules, automatic loading and custom generators.
+**Requires [Vystorm Core](https://www.spigotmc.org/resources/139848/) 0.66.0 or newer (free).** Paper/Purpur 1.20.6 – 26.x; tested on Paper and Purpur 26.2, Paper 1.20.6 and Spigot 26.2. Plugin bytecode requires Java 21 or newer; use the Java version required by your server (Java 25 for 26.x). Vault is optional (entry prices).
 
 ## Feature switches (1.17.0)
 

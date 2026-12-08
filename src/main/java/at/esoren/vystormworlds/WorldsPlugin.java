@@ -1,36 +1,21 @@
 package at.esoren.vystormworlds;
 
-import java.util.regex.Pattern;
-import org.bukkit.plugin.Plugin;
+import Vystorm.vystorm_core.CoreApi;
 import org.bukkit.plugin.java.JavaPlugin;
 
+/** The plugin.yml main class: checks the Vystorm Core version, then starts {@link FullMode}. */
 public final class WorldsPlugin extends JavaPlugin {
-    private static final Pattern VERSION = Pattern.compile("(\\d+)\\.(\\d+)(?:\\.\\d+)?(?:[-+].+)?");
     private Runnable disable;
 
     @Override public void onEnable() {
-        Plugin core = getServer().getPluginManager().getPlugin("vystorm_core");
-        if (core != null && core.isEnabled() && supported(core.getDescription().getVersion())) {
-            FullMode full = new FullMode(this);
-            disable = full::onDisable;
-            full.onEnable();
-            getCommand("worldslite").setExecutor((sender, command, label, args) -> {
-                sender.sendMessage("Vystorm Core is active. Use /worlds.");
-                return true;
-            });
-        } else {
-            new LiteMode(this).enable();
+        if (!CoreApi.atLeast("0.66.0")) {
+            getLogger().severe("Vystorm Worlds requires Vystorm Core 0.66.0 or newer.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
         }
-    }
-
-    static boolean supported(String version) {
-        var match = VERSION.matcher(version == null ? "" : version);
-        if (!match.matches()) return false;
-        try {
-            return Integer.parseInt(match.group(1)) > 0 || Integer.parseInt(match.group(2)) >= 66;
-        } catch (NumberFormatException invalid) {
-            return false;
-        }
+        FullMode full = new FullMode(this);
+        disable = full::onDisable;
+        full.onEnable();
     }
 
     @Override public void onDisable() {
