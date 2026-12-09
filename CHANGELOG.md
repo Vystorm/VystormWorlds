@@ -1,3 +1,8 @@
+## 1.23.0 — 2026-12-09
+
+- New installs start with all gameplay features off. They switch on when you run the setup wizard: Vystorm Core shows admins a "Click to set it up" line when they join, or type `/vadmin setup VystormWorlds` (from the console `/vadmin setup VystormWorlds all`). Existing servers keep their current settings. The setup offers four groups: respawn and travel, separate inventories per world group, world and entry rules, and world borders with border events. World management, the selector, linked portals, scheduled resets and the menus stay on.
+- Requires Vystorm Core 0.84.0 or newer.
+
 ## 1.22.2 — 2026-12-07
 
 - Requires Vystorm Core again (the no-Core Lite mode was removed).

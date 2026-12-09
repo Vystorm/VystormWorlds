@@ -9,6 +9,117 @@
     "ru": "Несколько быстрых решений для Vystorm Worlds. Остальное останется по умолчанию.",
     "zh_cn": "Vystorm Worlds 的几个快速选项，其余保持默认。"
   },
+  "gameplay": {
+    "groups": [
+      {
+        "id": "travel",
+        "label": {
+          "en": "Respawn and travel",
+          "de": "Wiedereinstieg und Reisen",
+          "fr": "Réapparition et voyage",
+          "it": "Rinascita e viaggio",
+          "pt_br": "Renascimento e viagem",
+          "ru": "Возрождение и перемещение",
+          "zh_cn": "重生与传送"
+        },
+        "description": {
+          "en": "Players without a bed respawn in the world they died in, the selector returns them to where they left a world, and teleports search a safe spot. Off: vanilla respawn in the main world and exact teleports.",
+          "de": "Spieler ohne Bett erscheinen in der Welt wieder, in der sie gestorben sind, die Weltauswahl bringt sie dorthin zurück, wo sie eine Welt verlassen haben, und Teleporte suchen eine sichere Stelle. Aus: Vanilla-Wiedereinstieg in der Hauptwelt und exakte Teleporte.",
+          "fr": "Les joueurs sans lit réapparaissent dans le monde où ils sont morts, le sélecteur les ramène là où ils ont quitté un monde et les téléportations cherchent un endroit sûr. Désactivé : réapparition vanilla dans le monde principal et téléportations exactes.",
+          "it": "I giocatori senza letto rinascono nel mondo in cui sono morti, il selettore li riporta dove hanno lasciato un mondo e i teletrasporti cercano un punto sicuro. Disattivo: rinascita vanilla nel mondo principale e teletrasporti esatti.",
+          "pt_br": "Jogadores sem cama renascem no mundo em que morreram, o seletor os leva de volta para onde saíram de um mundo e os teleportes procuram um lugar seguro. Desligado: renascimento vanilla no mundo principal e teleportes exatos.",
+          "ru": "Игроки без кровати возрождаются в мире, где погибли, выбор миров возвращает их туда, где они покинули мир, а телепорты ищут безопасное место. Выкл.: ванильное возрождение в главном мире и точные телепорты.",
+          "zh_cn": "没有床的玩家会在死亡所在的世界重生，世界选择器会把他们送回离开世界时的位置，传送会寻找安全地点。关闭：按原版在主世界重生，传送到精确位置。"
+        },
+        "recommended": true,
+        "switches": ["respawn.same-world", "teleport.return-to-last-position", "teleport.safe-spot.enabled"]
+      },
+      {
+        "id": "inventories",
+        "label": {
+          "en": "Separate inventories per world group",
+          "de": "Getrennte Inventare je Weltgruppe",
+          "fr": "Inventaires séparés par groupe de mondes",
+          "it": "Inventari separati per gruppo di mondi",
+          "pt_br": "Inventários separados por grupo de mundos",
+          "ru": "Раздельные инвентари по группам миров",
+          "zh_cn": "按世界组分开背包"
+        },
+        "description": {
+          "en": "Each world group keeps its own inventory, ender chest, experience, health, hunger and effects. Off: everything is shared between all worlds (vanilla).",
+          "de": "Jede Weltgruppe hat eigenes Inventar, Endertruhe, Erfahrung, Leben, Hunger und Effekte. Aus: alles wird zwischen allen Welten geteilt (Vanilla).",
+          "fr": "Chaque groupe de mondes garde son inventaire, son coffre de l’End, son expérience, sa santé, sa faim et ses effets. Désactivé : tout est partagé entre les mondes (vanilla).",
+          "it": "Ogni gruppo di mondi ha inventario, baule dell’End, esperienza, salute, fame ed effetti propri. Disattivo: tutto è condiviso tra i mondi (vanilla).",
+          "pt_br": "Cada grupo de mundos tem inventário, baú do End, experiência, vida, fome e efeitos próprios. Desligado: tudo é compartilhado entre os mundos (vanilla).",
+          "ru": "У каждой группы миров свой инвентарь, сундук Края, опыт, здоровье, голод и эффекты. Выкл.: всё общее для всех миров (ваниль).",
+          "zh_cn": "每个世界组都有独立的背包、末影箱、经验、生命、饥饿和效果。关闭：所有世界共享（原版）。"
+        },
+        "recommended": true,
+        "switches": ["groups.enabled"]
+      },
+      {
+        "id": "rules",
+        "label": {
+          "en": "World and entry rules",
+          "de": "Welt- und Zutrittsregeln",
+          "fr": "Règles des mondes et d’accès",
+          "it": "Regole dei mondi e di accesso",
+          "pt_br": "Regras de mundo e de entrada",
+          "ru": "Правила миров и входа",
+          "zh_cn": "世界与进入规则"
+        },
+        "description": {
+          "en": "Per-world game mode, difficulty, PvP, mobs, hunger, flying, time and weather; entry permission, price and player limit; custom build heights for new worlds.",
+          "de": "Je Welt Spielmodus, Schwierigkeit, PvP, Mobs, Hunger, Fliegen, Zeit und Wetter; Zutrittsrecht, Preis und Spielerlimit; eigene Bauhöhen für neue Welten.",
+          "fr": "Par monde : mode de jeu, difficulté, JcJ, créatures, faim, vol, heure et météo ; permission, prix et limite de joueurs pour entrer ; hauteurs de construction propres aux nouveaux mondes.",
+          "it": "Per mondo: modalità, difficoltà, PvP, creature, fame, volo, ora e meteo; permesso, prezzo e limite di giocatori per entrare; altezze di costruzione proprie per i nuovi mondi.",
+          "pt_br": "Por mundo: modo de jogo, dificuldade, PvP, criaturas, fome, voo, hora e clima; permissão, preço e limite de jogadores para entrar; alturas de construção próprias para mundos novos.",
+          "ru": "Для каждого мира режим игры, сложность, PvP, мобы, голод, полёт, время и погода; право входа, цена и лимит игроков; своя высота строительства для новых миров.",
+          "zh_cn": "每个世界的游戏模式、难度、PvP、生物、饥饿、飞行、时间和天气；进入权限、价格和人数上限；新世界的自定义建筑高度。"
+        },
+        "recommended": true,
+        "switches": ["world-rules.enabled", "entry-rules.enabled", "build-height.enabled"]
+      },
+      {
+        "id": "borders",
+        "label": {
+          "en": "World borders and border events",
+          "de": "Weltgrenzen und Grenz-Events",
+          "fr": "Bordures du monde et événements de bordure",
+          "it": "Confini del mondo ed eventi del confine",
+          "pt_br": "Bordas do mundo e eventos de borda",
+          "ru": "Границы мира и события границы",
+          "zh_cn": "世界边界与边界事件"
+        },
+        "description": {
+          "en": "Border size and centre per world, and scheduled events in which the border shrinks and grows back.",
+          "de": "Grenzgröße und Mitte je Welt sowie geplante Events, in denen die Grenze schrumpft und wieder wächst.",
+          "fr": "Taille et centre de la bordure par monde, et événements planifiés où la bordure rétrécit puis s’agrandit.",
+          "it": "Dimensione e centro del confine per mondo, ed eventi programmati in cui il confine si restringe e torna ad allargarsi.",
+          "pt_br": "Tamanho e centro da borda por mundo e eventos agendados em que a borda encolhe e volta a crescer.",
+          "ru": "Размер и центр границы для каждого мира и события по расписанию, когда граница сжимается и снова растёт.",
+          "zh_cn": "每个世界的边界大小与中心，以及边界定时缩小再恢复的事件。"
+        },
+        "recommended": true,
+        "switches": ["border.enabled", "border-events.enabled"]
+      }
+    ],
+    "presets": [
+      {
+        "id": "admin-worlds",
+        "label": {
+          "en": "Only rules and borders of the worlds I set up",
+          "de": "Nur Regeln und Grenzen der Welten, die ich einrichte",
+          "fr": "Seulement les règles et bordures des mondes que je configure",
+          "it": "Solo regole e confini dei mondi che configuro",
+          "pt_br": "Só regras e bordas dos mundos que eu configurar",
+          "ru": "Только правила и границы настроенных мной миров",
+          "zh_cn": "仅我所设置世界的规则与边界"
+        },
+        "groups": ["rules", "borders"]
+      }
+    ]
+  },
   "questions": [
     {
       "id": "groups",
