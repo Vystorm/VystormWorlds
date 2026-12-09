@@ -229,3 +229,7 @@ Copyright (c) 2026 Vystorm
 
 Versions after 1.15.0 are licensed under the GNU General Public License v3.0 (GPL-3.0), see [LICENSE](LICENSE).
 Version 1.15.0 and earlier were released under the MIT License ([LICENSE-MIT-until-1.15.0.txt](LICENSE-MIT-until-1.15.0.txt)) and stay available under those terms.
+
+## Support
+
+Questions, bug reports and update news: [Vystorm Discord](https://discord.gg/U9DK6Huv7z)
