@@ -21,9 +21,9 @@ template-inventory-kit: "временный набор исследовател�
 template-state-open: "открыт"
 template-state-closed: "закрыт"
 # Русский — UTF-8. Keep keys, placeholders and formatting tokens unchanged.
-usage-arrival: '<yellow>Использование: /{label} прибытия появление'
-arrival-spawn: <green>Путешествие по миру приведет вас к нересту. Ваши сохраненные позиции сохранены.
-arrival-last: <green>World Travel теперь использует вашу последнюю позицию, где сервер и мир позволяют это.
+usage-arrival: "<yellow>Использование: /{label} arrival спавн|последний"
+arrival-spawn: "<green>Теперь переход между мирами ведёт на спавн. Сохранённые позиции остаются."
+arrival-last: "<green>Теперь переход между мирами ведёт на вашу последнюю позицию, если сервер и мир это разрешают."
 arrival-label: "Прибытие"
 arrival-option-last: "Прошлое место"
 arrival-option-spawn: "Спавн мира"
@@ -63,31 +63,26 @@ value-lore: |-
 cycle-lore: |-
   <gray>Теперь: <white>{value}
   <yellow>Левый клик: следующий, правый клик: предыдущий
-help-player: <gold>Миры</gold> <gray>/{label} - мировой селектор | /{label} тп WORLD | /{label} появление | /{label} появление
-  прибытия |last | /{label} visit [ИМЯ] | /{label} leave
-help-admin: '<gray>Admin: /{label} admin | list | info WORLD | create | import | load WORLD | unload WORLD [confirm] | delete WORLD
-  | regen WORLD | клон WORLD NEW | set WORLD PROPERTY VALUE | edit WORLD | link WORLD nether |end TARGET | groups | generators
-  | reload | /{label} template list|create|open|close'
-usage-info: <gray>/{label} Информация WORLD
-usage-create: <gray>/{label} создавать NAME [normal|nether|end|flat|void|amplified|large-biomes] [seed:SEED] [generator:Plugin:id]
-  [biomes:Plugin:id] [structures:false] [with-nether] [with-end] [group:GROUP] [min-y:-128 height:512]
+help-player: "<gold>Миры</gold> <gray>/{label} - выбор мира | /{label} tp МИР | /{label} spawn | /{label} arrival спавн|последний | /{label} visit [ИМЯ] | /{label} leave"
+help-admin: "<gray>Админ: /{label} admin | list | info МИР | create | import | load МИР | unload МИР [confirm] | delete МИР | regen МИР | clone МИР НОВЫЙ | set МИР СВОЙСТВО ЗНАЧЕНИЕ | edit МИР | link МИР nether|end ЦЕЛЬ | groups | generators | reload | /{label} template list|create|open|close"
+usage-info: "<gray>/{label} info МИР"
+usage-create: "<gray>/{label} create ИМЯ [normal|nether|end|flat|void|amplified|large-biomes] [seed:СИД] [generator:Plugin:id] [biomes:Plugin:id] [structures:false] [with-nether] [with-end] [group:ГРУППА] [min-y:-128 height:512]"
 usage-world: <gray>/{label} {sub} WORLD
-usage-clone: <gray>/{label} клон WORLD NEW-NAME [confirm]
-usage-set: <gray>/{label} набор WORLD PROPERTY VALUE
-usage-link: <gray>/{label} ссылка WORLD nether |end TARGET-WORLD (или нет)
+usage-clone: "<gray>/{label} clone МИР НОВОЕ-ИМЯ [confirm]"
+usage-set: "<gray>/{label} set МИР СВОЙСТВО ЗНАЧЕНИЕ"
+usage-link: "<gray>/{label} link МИР nether|end ЦЕЛЕВОЙ-МИР (или none)"
 usage-tp: <gray>/worlds tp WORLD
-usage-delete: <gray>/{label} удалить WORLD
-usage-regen: <gray>/{label} Реген WORLD [same|random|SEED]
+usage-delete: "<gray>/{label} delete МИР"
+usage-regen: "<gray>/{label} regen МИР [same|random|СИД]"
 properties-list: '<gray>Свойства: <white>{keys}'
 bad-name: <red>Мировые имена используют a-z, 0-9, _ и - (в большинстве 32 символов, нижний регистр).
 exists: <red>Мир под названием {world} уже существует.
 folder-exists: <red>A папка для {world} Уже существует. Использовать /worlds import загружать его.
 not-loaded: <red>{world} не загружается.
 world-changed: <red>{world} были изменены или удалены за это время (/worlds reload). Пожалуйста, откройте меню снова.
-spawn-searching: <gray>В поисках сухого появления в {world} на заднем плане сервер продолжает работать. Ты уже можешь пойти
-  туда.
-spawn-search-progress: <gray>Все еще ищет появление в {world} ({count} проверенных районах).
-spawn-found: <green>Спаун {world} установлен на {x} {y} {z}.
+spawn-searching: "<gray>Ищем сухое место для спавна в {world} в фоне; сервер продолжает работать. Туда уже можно идти."
+spawn-search-progress: "<gray>Всё ещё ищем спавн в {world} (проверено областей: {count}) ..."
+spawn-found: "<green>Спавн {world} установлен на {x} {y} {z}."
 already-loaded: <yellow>{world} уже загружено.
 server-world: <red>{world} - это серверный мир (основной мир, его нижняя часть или конец) и не может быть выгружен, удален
   или восстановлен.
@@ -99,11 +94,8 @@ delete-failed: <red>Файлы {world} не могут быть перемеще
 generator-missing: <red>Генератор {world} отсутствует, поэтому его нельзя регенерировать. Сначала установите плагин генератора.
 load-failed: <red>{world} нельзя было загрузить снова; см. Консоль.
 clone-failed: <red>Копирование {world} не удалось; см. Консоль. Ничего не было создано.
-clone-confirm-evacuate: '<yellow>Игроки в {world}. Для чистой копии она разгружается при копировании: их перемещают на основной
-  появление. Беги <white>/{label} клон {world} {target}</white> Продолжать.'
-clone-confirm-live: '<yellow>Игроки находятся в {world}, и он остается загруженным во время копирования (мир сервера, высота
-  сборки или мир другого плагина): изменения, внесенные во время копирования, отсутствуют в нем. Беги <white>/{label} клон
-  {world} {target}</white> Продолжать или копировать, когда никого нет.'
+clone-confirm-evacuate: "<yellow>В мире {world} есть игроки. Для чистой копии мир выгружается на время копирования: игроков переносят на главный спавн. Введите <white>/{label} clone {world} {target} confirm</white>, чтобы продолжить."
+clone-confirm-live: "<yellow>В мире {world} есть игроки, и он остаётся загруженным во время копирования (мир сервера, своя высота строительства или мир другого плагина): изменений, сделанных во время копирования, в копии не будет. Введите <white>/{label} clone {world} {target} confirm</white>, чтобы продолжить, или копируйте, когда там никого нет."
 bad-value: <red>{value} не является действительным значением для {key}.
 unknown-property: "<red>Неизвестное имущество {key}. <gray>Нажмите Tab, чтобы увидеть допустимые значения."
 bad-group: <red>Названия групп используют a-z, 0-9, _ и - (в большинстве 32 символов).
@@ -122,9 +114,9 @@ registry-broken: <red>worlds.yml не читается ({error}). Исправь
 fixed-at-creation: <red>{key} выбрано, когда мир создан и не может быть изменен впоследствии (это смешало бы старую и новую
   местность).
 confirm-mismatch: '<red>Не подтверждено: вы не набрали {world}. Ничего не изменилось.'
-confirm-console-delete: '<yellow>Чтобы удалить {world}, введите имя снова: /{label} удалите {world} {world}'
-confirm-console-regen: '<yellow>Для регенерации {world} введите имя снова: /{label} реген {world} {seed} {world}'
-stand-in-world: <red>Встаньте в {world}, чтобы установить его появление.
+confirm-console-delete: "<yellow>Чтобы удалить {world}, введите имя ещё раз: /{label} delete {world} {world}"
+confirm-console-regen: "<yellow>Чтобы пересоздать {world}, введите имя ещё раз: /{label} regen {world} {seed} {world}"
+stand-in-world: "<red>Встаньте в мире {world}, чтобы задать его спавн."
 no-entry: <red>Вы не можете ввести {world}.
 world-full: <red>{world} игроков ({limit}).
 too-poor: <red>Вход {world} стоит {price}.
@@ -132,7 +124,7 @@ paid: <green>Вы заплатили {price} за вход {world}.
 arrival-title: <gold>{world}
 pay-title: Входной взнос
 pay-question: Вход {world} стоит {price}. Платить и путешествовать?
-no-safe-spot: <red>Безопасного места в {world} вблизи цели не обнаружено. Попросите администратора установить появление.
+no-safe-spot: "<red>В мире {world} рядом с целью нет безопасного места. Попросите админа задать спавн."
 teleported: <green>Добро пожаловать в {world}
 evacuated: <yellow>{world} было закрыто, вас перевезли в главный мир.
 portal-unlinked: <red>Этот мир не имеет никакого связанного измерения для этого портала.
@@ -167,7 +159,7 @@ import-entry-legacy: '<gray>- <yellow>{world}</yellow> ({type}, старая п�
   папку мира при импорте)'
 import-unknown: <red>Ни одна импортная папка не называется {world}. /worlds import Перечислите их.
 import-bukkit-generator: '<gray>Генератор от bukkit.yml принят: <white>{generator}'
-spawn-set: <green>Спаун {world} установлен на {x} {y} {z}.
+spawn-set: "<green>Спавн {world} установлен на {x} {y} {z}."
 property-set: '<green>{world}: {key} = <white>{value}'
 reloaded: <green>Vystorm перезагруженных миров ({count} миров).
 delete-title: Удалить {world}
@@ -225,16 +217,12 @@ selector-unlocked: <green>Разблокировано
 selector-locked: '<red>Закрыто: вам не хватает разрешения'
 selector-full: <red>Полный
 selector-too-poor: <red>Вы не можете оплатить вступительный взнос
-selector-here: |-
-  <green>Ты здесь
-  <yellow>Оригинальное название: Go to the Spwn
-selector-click: |-
-  <yellow>Левый клик: путешествие (предпочтение прибытия)
-  <yellow>Правильный клик: Путешествие к нересту
+selector-here: "<green>Вы здесь\n<yellow>Правый клик: на спавн"
+selector-click: "<yellow>Левый клик: перейти (ваш выбор прибытия)\n<yellow>Правый клик: на спавн"
 selector-admin: '<dark_gray>Shift-left-click: настройки мира'
 selector-none: <gray>Никаких других миров
-selector-spawn: <yellow>Спаун этого мира
-selector-spawn-lore: <gray>Телепортируйте в появление мира, в котором вы находитесь
+selector-spawn: "<yellow>Спавн этого мира"
+selector-spawn-lore: "<gray>Телепорт на спавн мира, в котором вы находитесь"
 selector-to-admin: <gold>Мировое управление
 mode-survival: выживание
 mode-creative: творческий
@@ -265,11 +253,11 @@ admin-config: <yellow>Настройки плагина
 admin-config-lore: <gray>config.yml в редакторе конфигурации Core
 world-title: Мир {world}
 w-pvp: PvP
-w-monsters: Монстры нерестятся
-w-animals: Животные нерестятся
+w-monsters: "Появление монстров"
+w-animals: "Появление животных"
 w-hunger: Голод
 w-fly: Полет разрешен
-w-keep-spawn: Держите икру заряженной
+w-keep-spawn: "Держать спавн загруженным"
 w-autoload: Загрузка на сервере начинается
 w-hidden: Скрытый в селекторе
 w-permission: Разрешение на въезд
@@ -291,11 +279,11 @@ w-icon-lore: |-
 w-price: Входной взнос
 w-player-limit: Лимит игрока (0 = нет)
 w-group: Инвентарная группа
-w-respawn-world: Возрождение мира
-w-nether: Связанный нитер
-w-end: Связанный конец
-w-set-spawn: <yellow>Посадите здесь появление
-w-set-spawn-lore: <gray>Ваше положение становится нерестом этого мира
+w-respawn-world: "Мир возрождения"
+w-nether: "Связанный Незер"
+w-end: "Связанный Энд"
+w-set-spawn: "<yellow>Поставить спавн здесь"
+w-set-spawn-lore: "<gray>Ваша позиция станет спавном этого мира"
 w-teleport: <yellow>Иди туда
 w-load: <green>Грузовой мир
 w-unload: <red>Спасти и разгрузить мир
@@ -316,8 +304,7 @@ prompt-description: 'Одна строка, показанная в селект
 prompt-price: 'Стоимость входа {world} (0 = бесплатно):'
 prompt-player-limit: 'Большинство игроков сразу в {world} (0 = без ограничений):'
 prompt-group: 'Инвентарная группа {world} (миры в одной группе делят инвентарь, XP, здоровье...):'
-prompt-respawn-world: 'Где игроки, которые умирают в {world} респаунов (мировое имя, ни один = этот мир или его надмир, ваниль
-  = сервер по умолчанию):'
+prompt-respawn-world: "Где возрождаются игроки, погибшие в {world} (имя мира, none = этот мир или его основной мир, vanilla = по умолчанию сервера):"
 prompt-nether: 'Нижний мир, связанный с {world} (ни один = никакой связи):'
 prompt-end: 'Конечный мир, связанный с {world} (нет = нет связи):'
 create-title: Создайте мир
@@ -377,12 +364,12 @@ commands:
       spawn:
         name: spawn
         aliases: []
-        description: Отправляйтесь в мир, в котором вы находитесь
+        description: "Перейти на спавн мира, в котором вы находитесь"
       arrival:
         name: arrival
         aliases: []
-        description: Выберите появление или последнюю позицию для путешествий по миру
-        usage: появление |last
+        description: "Куда вести при переходе между мирами: на спавн или на последнюю позицию"
+        usage: "спавн|последний"
       favorite:
         name: favorite
         aliases: []
@@ -462,7 +449,7 @@ commands:
       setspawn:
         name: setspawn
         aliases: []
-        description: Создайте мир, где вы стоите
+        description: "Поставить спавн мира там, где вы стоите"
       link:
         name: link
         aliases: []
@@ -491,12 +478,12 @@ commands:
         aliases: []
         description: Перезагрузка конфигураций, worlds.yml и языковых файлов
     values:
-      spawn: появление
+      spawn: "спавн, появление"
       last: последний
       confirm: подтвердить
-      nether: нить
+      nether: "незер, нить"
       end: конец
-      same: то же самое
+      same: "прежний"
       random: случайный
       none: нет
 favorite-add: '<yellow>Shift-right-click: Добавить в избранное'

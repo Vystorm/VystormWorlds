@@ -21,9 +21,9 @@ template-inventory-kit: "kit temporário de exploração"
 template-state-open: "aberto"
 template-state-closed: "fechado"
 # Português (Brasil) — UTF-8. Keep keys, placeholders and formatting tokens unchanged.
-usage-arrival: '<yellow>Uso: {label} geração de chegada'
-arrival-spawn: <green>Viagem mundial agora leva você para a geração. Suas posições salvas são mantidas.
-arrival-last: <green>As viagens mundiais agora usam sua última posição onde o servidor e o mundo permitem.
+usage-arrival: "<yellow>Uso: /{label} arrival surgimento|último"
+arrival-spawn: "<green>As viagens entre mundos agora levam você ao spawn. Suas posições salvas são mantidas."
+arrival-last: "<green>As viagens entre mundos agora usam sua última posição, quando o servidor e o mundo permitem."
 arrival-label: "Chegada"
 arrival-option-last: "Último lugar"
 arrival-option-spawn: "Spawn do mundo"
@@ -63,29 +63,26 @@ value-lore: |-
 cycle-lore: |-
   <gray>Agora: <white>{value}
   <yellow>Botão esquerdo: próximo, botão direito: anterior
-help-player: <gold>Mundos</gold> <gray>/{label} - Seletor mundial{label} Tp WORLD | /{label} geração{label} geração de chegada | /{label} visit [NOME] | /{label} leave
-help-admin: '<gray>Administrador: {label} administrador lista informação WORLD criar importação carga WORLD descarregar WORLD
-  apagar WORLD regen WORLD clone WORLD NEW conjunto WORLD PROPERTY VALUE edição WORLD link WORLD nether fim TARGET grupos
-  geradores recarregar | /{label} template list|create|open|close'
-usage-info: <gray>{label} informações WORLD
-usage-create: <gray>{label} criam NAME [normal|nether|end|flat|void|amplified|large-biomes] [seed:SEED] [generator:Plugin:id]
-  [biomes:Plugin:id] [structures:false] [with-nether] [with-end] [group:GROUP] [min-y:-128 height:512]
+help-player: "<gold>Mundos</gold> <gray>/{label} - seletor de mundos | /{label} tp MUNDO | /{label} spawn | /{label} arrival surgimento|último | /{label} visit [NOME] | /{label} leave"
+help-admin: "<gray>Admin: /{label} admin | list | info MUNDO | create | import | load MUNDO | unload MUNDO [confirm] | delete MUNDO | regen MUNDO | clone MUNDO NOVO | set MUNDO PROPRIEDADE VALOR | edit MUNDO | link MUNDO nether|end ALVO | groups | generators | reload | /{label} template list|create|open|close"
+usage-info: "<gray>/{label} info MUNDO"
+usage-create: "<gray>/{label} create NOME [normal|nether|end|flat|void|amplified|large-biomes] [seed:SEMENTE] [generator:Plugin:id] [biomes:Plugin:id] [structures:false] [with-nether] [with-end] [group:GRUPO] [min-y:-128 height:512]"
 usage-world: <gray>/{label} {sub} WORLD
-usage-clone: <gray>{label} clone WORLD NEW-NAME [confirm]
-usage-set: <gray>{label} conjunto WORLD PROPERTY VALUE
-usage-link: <gray>{label} link WORLD abaixo TARGET-WORLD (ou nenhum)
+usage-clone: "<gray>/{label} clone MUNDO NOVO-NOME [confirm]"
+usage-set: "<gray>/{label} set MUNDO PROPRIEDADE VALOR"
+usage-link: "<gray>/{label} link MUNDO nether|end MUNDO-ALVO (ou none)"
 usage-tp: <gray>/worlds tp WORLD
-usage-delete: <gray>{label} delete WORLD
-usage-regen: <gray>{label} Regen WORLD [same|random|SEED]
+usage-delete: "<gray>/{label} delete MUNDO"
+usage-regen: "<gray>/{label} regen MUNDO [same|random|SEMENTE]"
 properties-list: '<gray>Propriedades: <white>{keys}'
 bad-name: <red>Nomes do mundo usam a-z, 0-9, e - (no máximo 32 caracteres, minúsculas).
 exists: <red>Um mundo chamado {world} já existe.
 folder-exists: <red>A pasta para {world} Já existe. Use /worlds import para carregá-lo.
 not-loaded: <red>{world} não está carregada.
 world-changed: <red>{world} foi mudado ou removido enquanto isso (/worlds reload). Por favor, abra o menu novamente.
-spawn-searching: <gray>Procurando uma geração seca em {world} ao fundo, o servidor continua funcionando. Você já pode ir lá.
-spawn-search-progress: <gray>Ainda procurando uma geração em {world} ({count} áreas verificadas) ...
-spawn-found: <green>Spawn de {world} ajustado para {x} {y} {z}.
+spawn-searching: "<gray>Procurando um spawn seco em {world} em segundo plano; o servidor continua funcionando. Você já pode ir para lá."
+spawn-search-progress: "<gray>Ainda procurando um spawn em {world} ({count} áreas verificadas) ..."
+spawn-found: "<green>Spawn de {world} definido em {x} {y} {z}."
 already-loaded: <yellow>{world} já estão carregados.
 server-world: <red>{world} é um mundo servidor (mundo principal, seu inferior ou fim) e não pode ser descarregado, excluído
   ou regenerado.
@@ -97,11 +94,8 @@ delete-failed: <red>Os arquivos de {world} não puderam ser movidos ou apagados;
 generator-missing: <red>O gerador de {world} está faltando, então não pode ser regenerado. Instale o plugin do gerador primeiro.
 load-failed: <red>{world} não puderam ser carregados novamente; veja o console.
 clone-failed: <red>Copiando {world} falhou, veja o console. Nada foi criado.
-clone-confirm-evacuate: '<yellow>Os jogadores estão em {world}. Para uma cópia limpa é descarregada enquanto é copiada: eles
-  são movidos para a geração principal. Corra <white>{label} clone {world} {target} confirmar</white> Para continuar.'
-clone-confirm-live: '<yellow>Os jogadores estão em {world}, e ele permanece carregado enquanto é copiado (mundo servidor,
-  altura de construção personalizada ou um mundo de outro plugin): mudanças feitas durante a cópia estão faltando nele. Corra
-  <white>{label} clone {world} {target} confirmar</white> Para continuar, ou copiar quando ninguém estiver lá.'
+clone-confirm-evacuate: "<yellow>Há jogadores em {world}. Para uma cópia limpa, o mundo é descarregado durante a cópia: eles vão para o spawn principal. Digite <white>/{label} clone {world} {target} confirm</white> para continuar."
+clone-confirm-live: "<yellow>Há jogadores em {world}, e ele continua carregado durante a cópia (mundo do servidor, altura de construção personalizada ou mundo de outro plugin): mudanças feitas durante a cópia não estarão nela. Digite <white>/{label} clone {world} {target} confirm</white> para continuar, ou copie quando não houver ninguém."
 bad-value: <red>{value} não é um valor válido para {key}.
 unknown-property: "<red>Propriedade desconhecida {key}. <gray>Pressione Tab para ver os valores válidos."
 bad-group: <red>Nomes de grupo usam a-z, 0-9, e - (no máximo 32 caracteres).
@@ -119,9 +113,9 @@ registry-broken: <red>worlds.yml não puderam ser lidos ({error}). Conserte o ar
 fixed-at-creation: <red>{key} é escolhido quando um mundo é criado e não pode ser mudado depois (seria misturado velho e novo
   terreno).
 confirm-mismatch: '<red>Não confirmado: você não digitou {world}. Nada mudou.'
-confirm-console-delete: '<yellow>Para deletar {world}, digite o nome novamente: /{label} excluir {world} {world}'
-confirm-console-regen: '<yellow>Para regenerar {world}, digite o nome novamente: /{label} regen {world} {seed} {world}'
-stand-in-world: <red>Fique em {world} para gerar.
+confirm-console-delete: "<yellow>Para apagar {world}, digite o nome de novo: /{label} delete {world} {world}"
+confirm-console-regen: "<yellow>Para regenerar {world}, digite o nome de novo: /{label} regen {world} {seed} {world}"
+stand-in-world: "<red>Fique em {world} para definir o spawn dele."
 no-entry: <red>Você não pode entrar em {world}.
 world-full: <red>{world} está cheio ({limit} jogadores).
 too-poor: <red>Entre {world} custa {price}.
@@ -129,7 +123,7 @@ paid: <green>Você pagou {price} para entrar {world}.
 arrival-title: <gold>{world}
 pay-title: Taxa de entrada
 pay-question: Entre {world} custa {price}. Pagar e viajar?
-no-safe-spot: <red>Nenhum lugar seguro encontrado em {world} perto do alvo. Peça a um administrador para criar uma geração.
+no-safe-spot: "<red>Nenhum lugar seguro encontrado em {world} perto do destino. Peça a um admin para definir um spawn."
 teleported: <green>Bem-vindo ao {world}
 evacuated: <yellow>{world} foi fechado, você foi transferido para o mundo principal.
 portal-unlinked: <red>Este mundo não tem nenhuma dimensão ligada para este portal.
@@ -165,7 +159,7 @@ import-entry-legacy: '<gray>- <yellow>{world}</yellow> ({type}, antiga pasta 1.2
   a pasta do mundo ao importar)'
 import-unknown: <red>Nenhuma pasta importável chamada {world}. /worlds import lista-os.
 import-bukkit-generator: '<gray>Gerador de bukkit.yml adotado: <white>{generator}'
-spawn-set: <green>Spawn de {world} ajustado para {x} {y} {z}.
+spawn-set: "<green>Spawn de {world} definido em {x} {y} {z}."
 property-set: '<green>{world}: {key} = <white>{value}'
 reloaded: <green>Vystorm mundos recarregados ({count} mundos).
 delete-title: Delete {world}
@@ -224,16 +218,12 @@ selector-unlocked: <green>Desbloqueado
 selector-locked: '<red>Trancado: você não tem permissão'
 selector-full: <red>Cheio
 selector-too-poor: <red>Você não pode pagar a taxa de entrada
-selector-here: |-
-  <green>Você está aqui
-  <yellow>Click direito: vá para a geração
-selector-click: |-
-  <yellow>Clique esquerdo: viaje (sua preferência de chegada)
-  <yellow>Botão direito do mouse: viaje para a geração
+selector-here: "<green>Você está aqui\n<yellow>Clique direito: ir ao spawn"
+selector-click: "<yellow>Clique esquerdo: viajar (sua escolha de chegada)\n<yellow>Clique direito: ir ao spawn"
 selector-admin: '<dark_gray>Shift-esquerda-clique: configurações do mundo'
 selector-none: <gray>Nenhum outro mundo
-selector-spawn: <yellow>Espaçado deste mundo
-selector-spawn-lore: <gray>Teletransporte para a geração do mundo em que você está
+selector-spawn: "<yellow>Spawn deste mundo"
+selector-spawn-lore: "<gray>Teleporta para o spawn do mundo em que você está"
 selector-to-admin: <gold>Gestão mundial
 mode-survival: Sobrevivência
 mode-creative: Criativo
@@ -264,11 +254,11 @@ admin-config: <yellow>Configurações do plug-in
 admin-config-lore: <gray>config.yml no editor de configuração do núcleo
 world-title: Mundo {world}
 w-pvp: PvP
-w-monsters: Monstros desovam
-w-animals: Animais geração
+w-monsters: "Monstros surgem"
+w-animals: "Animais surgem"
 w-hunger: Fome
 w-fly: É permitido voar
-w-keep-spawn: Mantenha a geração carregada
+w-keep-spawn: "Manter o spawn carregado"
 w-autoload: Carregar no início do servidor
 w-hidden: Escondido no seletor
 w-permission: Autorização de entrada
@@ -290,11 +280,11 @@ w-icon-lore: |-
 w-price: Taxa de entrada
 w-player-limit: Limite do jogador (0 = nenhum)
 w-group: Grupo de inventário
-w-respawn-world: Respawn mundo
-w-nether: Ligado abaixo
-w-end: Fim ligado
-w-set-spawn: <yellow>Coloque a geração aqui
-w-set-spawn-lore: <gray>Sua posição se torna a geração deste mundo
+w-respawn-world: "Mundo de renascimento"
+w-nether: "Nether ligado"
+w-end: "End ligado"
+w-set-spawn: "<yellow>Definir o spawn aqui"
+w-set-spawn-lore: "<gray>Sua posição vira o spawn deste mundo"
 w-teleport: <yellow>Vá lá
 w-load: <green>Carregar o mundo
 w-unload: <red>Salvar e descarregar o mundo
@@ -315,8 +305,7 @@ prompt-description: 'Uma linha mostrada no seletor para {world}:'
 prompt-price: 'Taxa de entrada para {world} (0 = grátis):'
 prompt-player-limit: 'A maioria dos jogadores ao mesmo tempo em {world} (0 = sem limite):'
 prompt-group: 'Grupo de inventário de {world} (mundos em um grupo de estoque de ações, XP, saúde ...):'
-prompt-respawn-world: 'Onde os jogadores que morrem em {world} respawn (nome do mundo, nenhum = este mundo ou seu mundo, baunilha
-  = servidor padrão):'
+prompt-respawn-world: "Onde renascem os jogadores que morrem em {world} (nome do mundo, none = este mundo ou seu mundo principal, vanilla = padrão do servidor):"
 prompt-nether: Outro mundo ligado a {world}
 prompt-end: 'Mundo final ligado a {world} (nenhum = nenhum link):'
 create-title: Criar mundo
@@ -376,12 +365,12 @@ commands:
       spawn:
         name: spawn
         aliases: []
-        description: Vá para a prole do mundo em que você está
+        description: "Ir ao spawn do mundo em que você está"
       arrival:
         name: arrival
         aliases: []
-        description: Escolha a geração ou a última posição para viajar pelo mundo
-        usage: geração!
+        description: "Chegar ao spawn ou à última posição nas viagens entre mundos"
+        usage: "surgimento|último"
       favorite:
         name: favorite
         aliases: []
@@ -461,7 +450,7 @@ commands:
       setspawn:
         name: setspawn
         aliases: []
-        description: Coloque o mundo onde você está
+        description: "Definir o spawn do mundo onde você está"
       link:
         name: link
         aliases: []
@@ -491,11 +480,11 @@ commands:
         description: Recarregar configuração, worlds.yml e arquivos de linguagem
     values:
       spawn: surgimento
-      last: Último
+      last: "último"
       confirm: confirmar
-      nether: Debaixo
-      end: Fim
-      same: Mesmo
+      nether: "nether, debaixo"
+      end: "fim"
+      same: "mesmo"
       random: aleatório
       none: nenhum
 favorite-add: '<yellow>Shift-right-click: adicione aos favoritos'

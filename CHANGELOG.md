@@ -1,3 +1,8 @@
+## 1.23.1 — 2026-12-12
+
+- French, Italian, Brazilian Portuguese and Russian: the help, usage and confirm lines now name the real commands. Before, they showed made-up command words (for example `/worlds supprimer` to confirm a delete in the console), so following them did nothing.
+- The same four languages now call the spawn "spawn" (or "point d'apparition") in the selector, the world settings and the arrival messages instead of wrong machine words such as "fish spawning". Tab completion in French and Russian now offers a typable word for `nether` and `same`.
+
 ## 1.23.0 — 2026-12-09
 
 - New installs start with all gameplay features off. They switch on when you run the setup wizard: Vystorm Core shows admins a "Click to set it up" line when they join, or type `/vadmin setup VystormWorlds` (from the console `/vadmin setup VystormWorlds all`). Existing servers keep their current settings. The setup offers four groups: respawn and travel, separate inventories per world group, world and entry rules, and world borders with border events. World management, the selector, linked portals, scheduled resets and the menus stay on.
