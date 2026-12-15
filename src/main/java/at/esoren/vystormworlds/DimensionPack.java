@@ -132,6 +132,33 @@ final class DimensionPack {
         files.write(data.resolve("dimension").resolve(world.toLowerCase(Locale.ROOT) + ".json"), stem.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** The vanilla dimension type a world of this kind uses when it keeps the vanilla height ({@code minecraft:overworld} ...). */
+    static String vanillaTypeKey(WorldKind kind) { return "minecraft:" + vanillaType(kind); }
+
+    /**
+     * 1.25.0 (Folia): writes the level stem of a world with the vanilla height of its kind (no own dimension type); the
+     * server makes it on the next start as {@code vystormworlds:<world>}.
+     */
+    static void writeVanilla(Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files, Path level, String world, WorldKind kind, ClassLoader server) throws IOException {
+        String stem = levelStem(resource(server, "data/minecraft/worldgen/world_preset/" + presetSource(kind)[0] + ".json"), kind, vanillaTypeKey(kind));
+        writeStem(files, level, world, stem, null, dataFormat(server));
+    }
+
+    /** Writes the stem (and, when not null, the dimension type) of a world as they are, e.g. back from a backup. */
+    static void writeStem(Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files, Path level, String world, String stem, String type, int format) throws IOException {
+        Path pack = folder(level);
+        Path data = pack.resolve("data").resolve(NAMESPACE);
+        if (!Files.isRegularFile(pack.resolve("pack.mcmeta"))) files.write(pack.resolve("pack.mcmeta"), packMeta(format).getBytes(StandardCharsets.UTF_8));
+        if (type != null) files.write(data.resolve("dimension_type").resolve(world.toLowerCase(Locale.ROOT) + ".json"), type.getBytes(StandardCharsets.UTF_8));
+        files.write(data.resolve("dimension").resolve(world.toLowerCase(Locale.ROOT) + ".json"), stem.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The stem ({@code dimension}) or type ({@code dimension_type}) file of a world, null when it has none. */
+    static String read(Path level, String world, String part) throws IOException {
+        Path file = folder(level).resolve("data").resolve(NAMESPACE).resolve(part).resolve(world.toLowerCase(Locale.ROOT) + ".json");
+        return Files.isRegularFile(file) ? Files.readString(file, StandardCharsets.UTF_8) : null;
+    }
+
     /** Removes a world's files (the world is then no longer created on start). */
     static void remove(Path level, String world) throws IOException {
         Path data = folder(level).resolve("data").resolve(NAMESPACE);

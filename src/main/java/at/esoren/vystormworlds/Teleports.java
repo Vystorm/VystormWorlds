@@ -84,7 +84,9 @@ final class Teleports {
         Location inside = withinBorder(target);
         plugin.manager().loadAround(world, inside.getBlockX(), inside.getBlockZ(), radius, () -> {
             if (!player.isOnline() || !world.equals(WorldManager.loaded(world.getName()))) { done.accept(null); return; }
-            Location spot = landing(withinBorder(inside), radius, Features.on(plugin.owner().getConfig(), Features.SAFE_SPOT));
+            // 1.26.0: per world, safe-teleport false lands exactly on the target (e.g. the stored spawn)
+            WorldSettings settings = plugin.settings(world);
+            Location spot = landing(withinBorder(inside), radius, Features.on(plugin.owner().getConfig(), Features.SAFE_SPOT) && (settings == null || settings.safeTeleport));
             if (spot == null) plugin.lang().send(player, "no-safe-spot", "world", world.getName());
             done.accept(spot);
         });
@@ -124,8 +126,10 @@ final class Teleports {
                 && SafeSpot.safe(blocks, bx, by, bz)) return target;
         SafeSpot.Spot spot = SafeSpot.find(blocks, bx, Math.min(by, maxY - 1), bz, radius, 24, world.getMinHeight(), maxY);
         if (spot == null && world.isChunkLoaded(bx >> 4, bz >> 4)) {
-            int top = world.getHighestBlockYAt(bx, bz) + 1;
-            if (top < maxY && SafeSpot.safe(blocks, bx, top, bz)) spot = new SafeSpot.Spot(bx, top, bz);
+            // 1.25.0: straight down the target column (a spawn set high in the air, e.g. from Multiverse, or a snow layer
+            // on top, which the highest-block check stood on): the first spot with ground below
+            for (int y = Math.min(by, maxY - 1); y > world.getMinHeight() && spot == null; y--)
+                if (SafeSpot.safe(blocks, bx, y, bz)) spot = new SafeSpot.Spot(bx, y, bz);
         }
         if (spot == null) return null;
         Location location = new Location(world, spot.x() + 0.5, spot.y(), spot.z() + 0.5, target.getYaw(), target.getPitch());

@@ -144,7 +144,7 @@ class MenuModelTest {
         for (String player : List.of("selector", "travel", "spawn", "arrival", "favorite", "visit", "leave"))
             assertTrue(table.get(player).startsWith("vystormworlds.use "), player + " " + table.get(player));
         for (String admin : List.of("overview", "list", "groups", "reload", "new-world", "import", "templates", "world-page", "settings-dialog", "info",
-                "apply", "link", "set-spawn", "send", "load", "unload", "clone", "regen", "delete", "border-start", "game-rules"))
+                "apply", "link", "set-spawn", "send", "load", "unload", "clone", "regen", "delete", "border-start", "game-rules", "zones"))
             assertTrue(table.get(admin).startsWith("vystormworlds.admin "), admin + " " + table.get(admin));
         assertEquals("vystormworlds.use", MenuAccess.node("go"), "going yourself is /worlds tp WORLD");
         assertEquals("vystormworlds.admin", MenuAccess.node("send"), "sending others is /worlds tp WORLD PLAYER");

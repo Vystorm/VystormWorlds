@@ -21,12 +21,21 @@ final class WorldPage {
     static final String TAB_KEY = "tab", PENDING_KEY = "pending";
     static final List<String> TABS = List.of("overview", "rules", "travel", "access", "border", "spawn", "copies", "danger");
     static final List<String> RULES = List.of("game-mode", "difficulty", "pvp", "monsters", "animals", "hunger", "fly",
-            "time-lock", "weather-lock", "respawn-world", "keep-spawn-loaded", "autoload");
-    static final List<String> TRAVEL = List.of("display-name", "description", "icon", "group", "nether", "end", "remember-position");
-    static final List<String> ACCESS = List.of("hidden", "permission", "price", "price-mode", "player-limit");
-    static final List<String> BORDER = List.of("border", "border-center", "border-event");
+            "time-lock", "weather-lock", "respawn-world", "keep-spawn-loaded", "autoload",
+            "safe-teleport", "teleport-warmup", "teleport-cooldown", "mob-allow", "spawn-reasons");
+    static final List<String> TRAVEL = List.of("display-name", "description", "icon", "group", "nether", "end", "portal-ratio", "portal-search", "remember-position", "end-exit", "dragon-respawn");
+    /** 1.26.0: settings that only mean something for one kind of world. */
+    static boolean fits(String key, String kind) {
+        return switch (key) {
+            case "end-exit", "dragon-respawn" -> kind.equals("end");
+            case "portal-ratio", "portal-search", "nether", "end" -> !kind.equals("nether") && !kind.equals("end");
+            default -> true;
+        };
+    }
+    static final List<String> ACCESS = List.of("maintenance", "hidden", "permission", "price", "price-mode", "player-limit");
+    static final List<String> BORDER = List.of("border", "border-center", "border-event", "border-mode");
     static final List<String> RESET = List.of("reset", "reset-seed");
-    static final Set<String> WORLD_CHOICES = Set.of("respawn-world", "nether", "end");
+    static final Set<String> WORLD_CHOICES = Set.of("respawn-world", "nether", "end", "end-exit");
 
     /**
      * What the page shows.
@@ -122,9 +131,14 @@ final class WorldPage {
         Ui.Box buttons = Ui.row().gap(4).wrap();
         if (v.loaded() && v.may("go")) buttons.child(button(ctx, h, "go", "page-go", Material.ENDER_PEARL).id("overview-go").primary());
         if (v.loaded() && v.may("send")) buttons.child(button(ctx, h, "send", "page-send", Material.PLAYER_HEAD).id("overview-send").tooltip(ctx.text("page-send-desc")));
+        if (v.loaded() && v.players() > 0 && v.may("send")) buttons.child(button(ctx, h, "move", "page-move", Material.MINECART).id("overview-move").tooltip(ctx.text("page-move-desc")));
         if (!v.loaded() && v.may("load")) buttons.child(button(ctx, h, "load", "page-load", Material.LIME_CONCRETE).id("overview-load").primary());
         if (v.gameRules() && v.loaded() && v.may("game-rules"))
             buttons.child(button(ctx, h, "game-rules", "page-game-rules", Material.COMMAND_BLOCK).tooltip(ctx.text("page-game-rules-desc")));
+        if (v.may("zones")) buttons.child(button(ctx, h, "zones", "zone-open-menu", Material.FILLED_MAP).tooltip(ctx.text("zone-open-menu-desc")));
+        if (v.may("generator") && !v.kind().equals("nether") && !v.kind().equals("end"))
+            buttons.child(button(ctx, h, "generator", "gen-open-menu", Material.GRASS_BLOCK).tooltip(ctx.text("gen-open-menu-desc")));
+        if (v.loaded() && v.may("pregen")) buttons.child(button(ctx, h, "pregen", "pregen-open-menu", Material.MAP).tooltip(ctx.text("pregen-open-menu-desc")));
         if (v.may("settings-dialog")) buttons.child(button(ctx, h, "dialog", "page-dialog", Material.COMPARATOR).ghost().tooltip(ctx.text("w-dialog-lore")));
         if (v.may("info")) buttons.child(button(ctx, h, "info", "page-info", Material.BOOK).ghost().tooltip(ctx.text("page-info-desc")));
         return box.child(buttons);
@@ -132,7 +146,7 @@ final class WorldPage {
 
     private static Ui.Section settings(PanelContext ctx, View v, Handlers h, List<String> keys) {
         Ui.Section section = Ui.section(ctx.text(keys == RULES ? "panel-rules" : "panel-entry")).list();
-        for (String key : keys) section.child(control(ctx, v, h, key));
+        for (String key : keys) if (fits(key, v.kind())) section.child(control(ctx, v, h, key));
         if (keys == TRAVEL && v.may("apply"))
             section.child(button(ctx, h, "icon-hand", "page-icon-hand", Material.ITEM_FRAME).ghost().tooltip(ctx.text("page-icon-hand-desc")));
         return section;
@@ -187,7 +201,29 @@ final class WorldPage {
             box.child(form);
         }
         if (v.may("templates")) box.child(button(ctx, h, "templates", "page-templates", Material.SPYGLASS).ghost().tooltip(ctx.text("page-templates-desc")));
-        return box;
+        // 1.26.0: template worlds and instances
+        Ui.Section templates = Ui.section(ctx.text("page-instances")).list();
+        if (!v.serverWorld() && !"true".equals(v.values().get("temporary"))) templates.child(control(ctx, v, h, "template"));
+        boolean template = "true".equals(v.values().get("template"));
+        String of = v.values().getOrDefault("instance-of", "");
+        if (template) {
+            String running = v.values().getOrDefault("instances", "");
+            templates.child(Ui.text(ctx.text(running.isEmpty() ? "page-instances-none" : "page-instances-running", "names", running)).id("instances-running"));
+            Ui.Box buttons = Ui.row().gap(4).wrap();
+            if (v.may("instance")) {
+                buttons.child(button(ctx, h, "instance-new", "page-instance-new", Material.END_CRYSTAL).primary().tooltip(ctx.text("page-instance-new-desc")));
+                boolean editing = "true".equals(v.values().get("template-edit"));
+                buttons.child(button(ctx, h, editing ? "instance-edit-off" : "instance-edit-on", editing ? "page-instance-edit-off" : "page-instance-edit-on",
+                        editing ? Material.WRITABLE_BOOK : Material.BOOK).tooltip(ctx.text("page-instance-edit-desc")));
+            }
+            templates.child(buttons);
+        } else if (!of.isEmpty()) {
+            templates.child(Ui.text(ctx.text("page-instance-of", "template", of)).id("instance-of"));
+            if (v.may("reset") && !v.serverWorld())
+                templates.child(button(ctx, h, "reset-template", "page-reset-template", Material.RECOVERY_COMPASS).danger()
+                        .confirm(ctx.text("page-reset-template"), ctx.text("page-reset-template-confirm", "world", v.world(), "template", of, "players", v.players())));
+        }
+        return box.child(templates);
     }
 
     private static Ui.Box danger(PanelContext ctx, View v, Handlers h) {

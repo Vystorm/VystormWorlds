@@ -20,7 +20,8 @@ import org.bukkit.plugin.Plugin;
 final class WorldsPlaceholders {
     static final String NAMESPACE = "worlds";
     static final List<String> KEYS = List.of("world", "world_name", "world_group", "world_kind", "world_players",
-            "world_limit", "world_next_reset", "worlds_count", "worlds_loaded", "in_visit");
+            "world_limit", "world_next_reset", "worlds_count", "worlds_loaded", "in_visit",
+            "pregen_state", "pregen_world", "pregen_percent", "pregen_done", "pregen_total", "pregen_rate", "pregen_eta", "pregen_jobs");
     private static final DateTimeFormatter RESET = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     /** What the values read, looked up at call time. */
@@ -35,6 +36,8 @@ final class WorldsPlaceholders {
         Collection<WorldSettings> all();
         World loaded(String name);
         boolean inVisit(Player player);
+        /** values of the running pregeneration ({@code pregen_*}); empty when there is none */
+        default java.util.Map<String, Object> pregen() { return java.util.Map.of(); }
         /** Display name without colours. */
         default String title(WorldSettings settings) { return Menus.plain(settings); }
     }
@@ -77,6 +80,8 @@ final class WorldsPlaceholders {
         add(ns, lang, "worlds_count", PlaceholderValue.global("worlds_count", () -> s.all().size()));
         add(ns, lang, "worlds_loaded", PlaceholderValue.global("worlds_loaded", () -> s.all().stream().filter(w -> s.loaded(w.name) != null).count()));
         add(ns, lang, "in_visit", PlaceholderValue.player("in_visit", p -> !s.templatesOn() ? "" : s.inVisit(p)));
+        for (String k : List.of("pregen_state", "pregen_world", "pregen_percent", "pregen_done", "pregen_total", "pregen_rate", "pregen_eta", "pregen_jobs"))
+            add(ns, lang, k, PlaceholderValue.global(k, () -> s.pregen().getOrDefault(k, "")));
         return ns;
     }
 

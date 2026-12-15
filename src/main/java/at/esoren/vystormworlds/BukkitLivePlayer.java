@@ -51,7 +51,7 @@ final class BukkitLivePlayer implements GroupSwitcher.LivePlayer {
                 player.getInventory().getHeldItemSlot(),
                 parts.contains(PlayerState.Part.ENDER_CHEST) ? encode(compat.items(), player.getEnderChest().getContents()) : "",
                 player.getLevel(), player.getExp(), player.getTotalExperience(), player.getHealth(), player.getFoodLevel(),
-                player.getSaturation(), player.getExhaustion(), effects);
+                player.getSaturation(), player.getExhaustion(), effects, parts.contains(PlayerState.Part.MAX_HEALTH) ? baseMaxHealth() : 0);
     }
 
     @Override
@@ -83,6 +83,11 @@ final class BukkitLivePlayer implements GroupSwitcher.LivePlayer {
             player.setExp(Math.max(0f, Math.min(0.9999f, s.progress())));
             player.setTotalExperience(Math.max(0, s.totalExperience()));
         }
+        // the max-health base first, so the health below is clamped to the new maximum
+        if (parts.contains(PlayerState.Part.MAX_HEALTH)) {
+            PlayerState s = state.has(PlayerState.Part.MAX_HEALTH) ? state : fresh;
+            setBaseMaxHealth(s.maxHealth());
+        }
         if (parts.contains(PlayerState.Part.HEALTH)) {
             PlayerState s = state.has(PlayerState.Part.HEALTH) ? state : fresh;
             player.setHealth(Math.max(0.5, Math.min(maxHealth(), s.health())));
@@ -109,6 +114,24 @@ final class BukkitLivePlayer implements GroupSwitcher.LivePlayer {
             var attribute = player.getAttribute(compat.server().attribute("MAX_HEALTH", "GENERIC_MAX_HEALTH"));
             return attribute == null ? 20 : attribute.getValue();
         } catch (RuntimeException | LinkageError unavailable) { return 20; }
+    }
+
+    private org.bukkit.attribute.AttributeInstance maxHealthAttribute() {
+        try { return player.getAttribute(compat.server().attribute("MAX_HEALTH", "GENERIC_MAX_HEALTH")); }
+        catch (RuntimeException | LinkageError unavailable) { return null; }
+    }
+
+    private double baseMaxHealth() {
+        var attribute = maxHealthAttribute();
+        return attribute == null ? 0 : attribute.getBaseValue();
+    }
+
+    /** 0 = the attribute's default (20 for players). */
+    private void setBaseMaxHealth(double value) {
+        var attribute = maxHealthAttribute();
+        if (attribute == null) return;
+        double base = value > 0 ? value : attribute.getDefaultValue();
+        if (Double.isFinite(base) && base > 0 && attribute.getBaseValue() != base) attribute.setBaseValue(Math.min(1024, base));
     }
 
     @Override public void persist() {

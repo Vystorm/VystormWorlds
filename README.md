@@ -74,6 +74,8 @@ Existing inventory snapshots from newer Minecraft versions must be restored on a
 - Worlds in a group share inventory, armour, off-hand, ender chest, XP, health, hunger and potion effects. Crossing into another group swaps them.
 - Built to never lose items: the target group is read first, the old state is written to disk atomically (temp file, fsync, rename) before anything changes, and the group the inventory belongs to is stamped into the player's own data file together with the inventory. A crash at any point leaves either the old or the new state, never a mix and never a duplicate. Unreadable files are set aside, never deleted. If a save fails, the player keeps everything and is sent back.
 - Vystorm Core plugin worlds and running Core visits are left alone, because Core already saves and restores players there.
+- Max health (1.25.0): with `max-health` in `groups.separate` the base value of the max-health attribute belongs to the group too (bonuses of other plugins stay). A swap holds a lock on the player, so a second swap another plugin starts in the middle waits for the first.
+- `/worlds groups selftest` (1.25.0) proves the swap on your own server: items read back, atomic write, a swap there and back, a failed save that keeps the player unchanged, and the lock. It uses a made-up player in its own folder.
 
 **Admins**
 - `/worlds admin` (or `/vmenu` → Admin → World management): every world with state, players and the settings Worlds manages for it (time and weather lock, border, game mode, PvP ...), with search. Buttons for New world, Import folder, Visit worlds (templates), World groups and Reload. No admin task needs a typed command (1.21.0); every command still works for the console and scripts.
@@ -85,6 +87,76 @@ Existing inventory snapshots from newer Minecraft versions must be restored on a
 - `/worlds list`: clickable chat list with [Go] [Edit] [Info] [Load]/[Unload] buttons and a TPS/MSPT hint; `/worlds info` shows chunks, entities, block entities and all properties, and how many backups of the world are kept and how much space they take.
 - All properties also as a native settings dialog (`/worlds settings <world>`), the plugin config in `/vadmin config VystormWorlds`, and a module in the `/vadmin` dashboard.
 - Texts in seven languages (English, German, French, Italian, Brazilian Portuguese, Russian and Simplified Chinese) through the Vystorm Core language system (each player sees their language).
+
+## Generator zones (1.24.0)
+
+One world, several generators: for example normal Minecraft land around the spawn, Vystorm Strata from 30 000 blocks on in the north and another generator plugin from 20 000 blocks on in the south. Where two generators meet, the land is joined with slopes, terraces, cliffs and ways across, or with a sea channel.
+
+Open `/worlds edit WORLD` and press **Zones**:
+
+- **Directions**: north, east, south and west each get their own generator and their own start distance, or stay as they are. In a corner (far north and far east) the direction whose start lies farther behind you wins, so the border runs along the diagonal.
+- **All around**: everything beyond a distance from the centre, or a ring between two distances.
+- **Areas**: a part of the world with limits on X and Z, for example X from -20000 to -10000. Areas win over directions.
+- **Mix**: large regions all over the world, like very large biomes, each drawn for one of the mixed generators or for the world's own land. You set the width of a region (512 to 100000 blocks) and, if you like, the share of each generator in percent; without a number everyone gets the same. The seed decides where the regions lie. Areas, directions and "all around" lie above the mix. Use it with a `large-biomes` world for big vanilla biomes in between. Changing the mix draws new regions for new land.
+- **Edges**: width of the transition, rocks or sea, how often a gentle way leads across, and the centre the distances are measured from.
+
+What to know:
+
+- **Only new chunks are affected.** Chunks that exist stay exactly as they are, whatever you change or delete. A change applies when the world is loaded again ("Load again" in the menu, or a restart).
+- **A world that was already played joins its old land (1.26.0).** At the load that applies a zone change, Vystorm Worlds writes down which chunks exist, and new land next to them is joined to them over 64 blocks (`zones.join-band`), as after a generator change: heights run over smoothly, big differences get rock steps, seas meet at sea level. The band is made in the background; `/worlds zones WORLD` and the zones page show the progress. Adding another generator later works the same way. `zones.join-old-land: false` switches it off.
+- **Mixed world from an existing one:** `/worlds generator WORLD switch large` (Large Biomes between the zones) and `/worlds zones WORLD add north 3000 VystormStrata`, then one restart: both are joined to the land that exists.
+- Where two zones lie over each other, the upper one in the list wins; the menu and the command name such zones.
+- Any installed plugin with a Bukkit world generator can be chosen, with its parameter if it has one. Each generator is tried before it is accepted: one that fails, makes floating islands or builds higher than the world is refused with the reason. If a generator plugin is missing later, the world stays unloaded instead of growing wrong land.
+- Generators that need a long time for their land (Vystorm Strata, version 1.8.3 or newer) work it out in the background. The menu and `/worlds zones WORLD` show the progress. Players are kept away from an edge until it is ready. The 100 % covers the edges within `zones.prepare-distance` blocks of the spawn (1500 by default). Wait for 100 % before you start a pre-generator such as Chunky; farther out it still works, it only waits at each edge until that land is worked out. With Vystorm Strata 1.8.3 or newer a pre-generated Strata zone is finished land, not placeholders.
+- It needs Paper 1.20.6 or newer (or a fork such as Purpur). On Spigot the zones are off; everything else works.
+- On Minecraft 26.4 it also needs Vystorm Core 0.85.4 or newer: the current 26.4 builds of Paper ignore the world generators of plugins, and Core corrects that. With an older Core, or with its switch `plugin-land-fix` off, the zones are off and a world with zones stays unloaded, so it gets no wrong land.
+- The main world and other worlds the server makes itself get their zones from the next start: `/worlds zones` names Vystorm Worlds as their generator in `bukkit.yml` (`paper-global.yml` on 26.4). It does not work in the nether, the end, void worlds and worlds with their own build height.
+
+Commands: `/worlds zones WORLD add north 30k VystormStrata:alps`, `... add around 10k 20k GENERATOR`, `... add area x -20k -10k GENERATOR`, `... add mix 3k GENERATOR` or `... add mix 3k 25 GENERATOR` (25 percent), `... set|up|on|off|remove NUMBER`, `... width|style|pass|center`.
+
+## Changing the generator of an existing world (1.25.0)
+
+New land of an existing world can get another generator, while all land that exists stays exactly as it is:
+
+- **Large Biomes** (recommended) or **normal** vanilla land: `/worlds generator WORLD switch large`.
+- **Remove a plugin generator**: `/worlds generator WORLD remove` (new land is vanilla Large Biomes; `remove normal` for normal biomes). The world then works without that plugin.
+- **Add a plugin generator**: `/worlds generator WORLD add GENERATOR`. Vystorm Strata is handed to `/strata adopt`, which joins its land itself.
+- **From a distance**: add `from 3000` and the land up to 3000 blocks from the spawn is first generated as it is now; the change starts beyond it. This takes time on big distances (3000 blocks are about 110 000 chunks).
+
+Each change is confirmed once and applied at the next server start, before the world loads. Vystorm Worlds then writes down which chunks exist, changes the vanilla terrain setting of the world (`world_gen_settings.dat`, a copy is kept as `.vystormworlds-backup`) and joins new land within 64 blocks (`band 16` to `band 256`) to the old land: heights run over smoothly, large differences get rock steps, seas meet at sea level. This band is generated in the background right after the start. `/worlds generator WORLD` shows the progress. When it is done the world needs nothing of Vystorm Worlds any more; if Worlds is removed earlier, the part of the band that is not generated yet gets a plain edge. Menu: world page, "Generator of new land".
+
+## Minecraft updates (1.26.0)
+
+A new Minecraft version can make different land than the version that made a world's land, and new chunks then end in a wall. Vystorm Worlds remembers with which game version each world was loaded (`plugins/VystormWorlds/existing-land/worlds.yml`). At the first start on a new version it writes down the chunks that exist and compares the new vanilla land with the old land along their border, without generating anything. Only if the middle difference reaches `version-join.threshold` blocks (3), or a quarter of the border differs by more than 8 blocks, the new land is joined to the old over `version-join.band` blocks (64), in the background like a zone change. The console says what it found, for example `world was made by game version 26.3 (data 4780) and now runs on 26.4 (data 4790): 600 border columns compared, middle difference 0.0 blocks ...: the land fits, nothing to join.` Worlds of a plugin generator are left alone (the game version does not make their land). Switch: `version-join.enabled` (on).
+
+## Making the overworld deeper (1.25.0)
+
+`/worlds height WORLD extend-down -256` lowers the bottom of the overworld, for example from y -64 to y -256. The top stays. Only going down is offered: raising the bottom or lowering the top would delete blocks.
+
+- The bottom of the overworld is one setting of the whole server, so every normal world gets deeper together; the command lists them before you confirm. Flat worlds would get their ground at the new bottom in new chunks, so the command refuses while one exists. Worlds with their own build height from `/worlds create` keep theirs.
+- Confirm once, then restart. The change is a data pack in the main world (`datapacks/vystormworlds`: the overworld dimension type and the vanilla terrain settings, moved down so caves, aquifers, ores and the bedrock floor reach the new bottom). It cannot be taken back after the restart; make a backup first.
+- **Chunks that existed before** have nothing below their old bottom. Vystorm Worlds fills them once: when they load, and in the background nearest the spawn first (`/worlds height WORLD` shows the progress). The old bedrock floor goes, nothing above it changes.
+  - Vanilla worlds (normal, Large Biomes, amplified) get the underground of their own generator: a hidden copy of the world with the same seed generates the same chunk and its rows below the old bottom are copied, with deepslate, ores, caves, aquifers, geodes, spawners and cave biomes. The copy is deleted when the fill is done.
+  - Worlds with a plugin generator get Worlds' own underground: deepslate with tuff, caves and tunnels, vanilla-like ores, lava in the lowest rows and a bedrock floor. Void worlds stay empty below.
+- Vanilla fills every open space below y -54 with lava. In a deeper world that would drown all deep caves, so in new chunks and in the filled rows lava stays only in the lowest 10 rows, like vanilla's own bottom; where lava of the old height would pour down, it gets a rock floor.
+- The first time an old chunk loads, the server logs `Ignoring heightmap data ... size does not match` for it. That is vanilla recomputing the chunk's height maps for the new height; it happens once per chunk.
+
+## Pregenerating land (1.25.0)
+
+Worlds makes the land of a world ahead by itself; a server needs no Chunky for it.
+
+- `/worlds pregen WORLD [RADIUS]` makes every chunk within RADIUS blocks of the spawn (default 1000, `pregen.default-radius`), nearest first. Options: `center X Z` or `spawn`, `square` (default) or `circle`. Over 40 000 chunks it asks for `confirm` first.
+- `/worlds pregen WORLD status | pause | continue | cancel`; `/worlds pregen` alone lists every job. The world page has a "Pregenerate" button with three sizes and their chunk counts.
+- On Paper (also 1.20.6) chunks load in the background, at most `pregen.max-in-flight` at a time. Spigot has no background loading: there it uses at most `pregen.sync-ms-per-tick` milliseconds of each tick.
+- When a tick takes longer than `pregen.target-mspt` it slows down. Every chunk it made is unloaded again, so memory stays flat.
+- Progress shows in the action bar of the admin who started it and every `pregen.console-every-seconds` in the console. The job is saved in `plugins/VystormWorlds/pregen/` and goes on after a restart. One job runs at a time; the others wait in line.
+- Shapes: `rect X1 Z1 X2 Z2`, `polygon X Z X Z X Z ...` (block coordinates), `zones BAND` (only chunks within BAND blocks of a generator zone edge). `/worlds pregen all [RADIUS]` lines up every loaded world; worlds can be given as keys like `minecraft:the_nether`. From the console `--yes` stands for `confirm`.
+- Governor (`pregen.governor.*`): pauses above `pause-mspt` (goes on below it minus `mspt-hysteresis`), below `min-free-heap-percent` free memory, outside `hours` ("22-6,13-14"), and if set while more than `max-players` are online or (`only-when-empty`) anybody is. Joins and quits count at once. The memory brake halves or quarters the chunks in flight above 70/85 % heap and drops to one at a time above `max-loaded-chunks`.
+- Speed cap: `pregen.max-chunks-per-second` (0 = none) or `/worlds pregen speed N`.
+- Progress: boss bar (`pregen.bossbar`, `/worlds pregen bar on|off` for admins), `/worlds pregen status`, placeholders `pregen_state`, `pregen_world`, `pregen_percent`, `pregen_done`, `pregen_total`, `pregen_rate`, `pregen_eta`, `pregen_jobs`. Ended jobs go to `plugins/VystormWorlds/pregen/history.log` (`/worlds pregen history`). `pregen.on-done.commands` runs console commands when a job is done ({world} {id} {chunks} {new} {failed} {seconds}).
+- Trim: `/worlds pregen trim WORLD RADIUS|rect ..|polygon .. [center X Z] [inhabited SECONDS]` first only counts the chunks outside the area (and/or with less time spent in them). With `confirm` the trim is saved and runs at the next server start before the worlds load; every region/entities/poi file it changes is copied to `pregen/trim-backup/` first. Deleting the `pregen/trim-WORLD.properties` file before the restart cancels it.
+- Worlds with generator zones: a chunk at an edge whose land is still being worked out is put back and made later, so it always gets its joined edge. With Vystorm Strata 1.8.3 the chunks of a Strata zone get their real land, not placeholders.
+- Chunky still works the same way, if you prefer it.
 
 ## Scheduled world resets (1.12.0)
 
@@ -111,6 +183,18 @@ Recipes support `flat` or a small `island`, a 10–3,600 second visit and either
 `vystormworlds.admin` controls template creation/opening/closing; `vystormworlds.use` allows visits and leaving. Core saves the original inventory and XP before admitting a visitor, isolates the temporary tools, and restores the snapshot after returning. An already active visit or pending recovery blocks another entry. The timer requests a return after the configured duration. If another plugin cancels that return, the visitor and durable snapshot remain together and Worlds retries; it never restores the original inventory inside the visit world. Quit/restart recovery uses Core's existing visit recovery. Ordinary world inventory groups remain independent.
 
 Historical compatibility (Vystorm Worlds 1.8.0): that release required Core 0.51.0+. Custom-height generation and restart persistence passed on official Spigot/CraftBukkit 26.2 and 26.3; see `release/VALIDATION-SPIGOT.md`.
+
+## Moving from Multiverse (1.25.0)
+
+Leave the Multiverse folders in `plugins/` (the plugins themselves can be removed), start the server with Vystorm Worlds and run `/worlds import multiverse`. It lists, without changing anything:
+
+- every world of `Multiverse-Core/worlds.yml` (Multiverse 4 and 5) as new (its folder was found), to update (Worlds knows it already) or skipped (no folder), with the settings it takes: seed, generator, alias (colours become MiniMessage), spawn, game mode, difficulty, PvP, animals, monsters, hunger, player limit, money entry fee (charged on every visit, as Multiverse did), respawn world, spawn chunks, autoload, hidden, and `allow-weather: false` as a clear weather lock. With `enforceaccess` on, worlds need `vystormworlds.enter.<world>`.
+- nether and end links of `Multiverse-NetherPortals`;
+- inventory groups of `Multiverse-Inventories` (or `PerWorldInventory`): a world that had no group keeps its own inventory in a group named after it;
+- saved inventories of Multiverse-Inventories (`groups/<group>/<player>.json` and `worlds/<world>/<player>.json`): inventory, armour, off-hand, ender chest, experience, health, hunger and effects;
+- what does not carry over: item entry fees, portal scale and portal form, world blacklists, auto-heal, bed respawn off, shares of single groups.
+
+`/worlds import multiverse apply` (or "Import" in the "From Multiverse" part of the import page) applies it. `worlds.yml` is copied to `worlds.yml.before-multiverse-<time>` first. Worlds that Vystorm Worlds already knows keep their type, seed and generator and get the rules. Saved inventories are written as group states only where the player has none in that group yet, so a second run changes nothing; files named by player name are matched with players this server has seen. The inventory a player carries right now stays the inventory of the group of the world they are in.
 
 ## Why not Multiverse?
 
@@ -148,9 +232,10 @@ Main command `/worlds`, aliases `/vw` and `/mvw`. (`/vworlds` belongs to Vystorm
 | `/worlds edit [WORLD]`, `/worlds settings [WORLD]` | world page / settings dialog |
 | `/worlds setspawn` | spawn of the world you stand in |
 | `/worlds link WORLD nether\|end TARGET` | link a nether or end (`none` removes) |
+| `/worlds move FROM TO` | everyone in FROM to the spawn of TO (also "Move everyone" on the world page) |
 | `/worlds reload` | re-read config.yml and worlds.yml |
 
-Properties for `/worlds set`: `display-name, description, icon, game-mode, difficulty, pvp, monsters, animals, hunger, fly, keep-spawn-loaded, autoload, hidden, time-lock, weather-lock, respawn-world, permission, price, price-mode, player-limit, group, nether, end, remember-position`. Type, seed, generator and build height are fixed when a world is created.
+Properties for `/worlds set`: `display-name, description, icon, game-mode, difficulty, pvp, monsters, animals, hunger, fly, keep-spawn-loaded, autoload, hidden, time-lock, weather-lock, respawn-world, permission, price, price-mode, player-limit, group, nether, end, remember-position, maintenance`. Type, seed, generator and build height are fixed when a world is created.
 
 ## Permissions
 
@@ -161,6 +246,8 @@ Properties for `/worlds set`: `display-name, description, icon, game-mode, diffi
 | `vystormworlds.enter.<world>` / `vystormworlds.enter.*` | op | enter worlds with `permission: true` |
 | `vystormworlds.bypass` | op | ignore entry permission, player limit and price |
 | `vystormworlds.bypass.gamemode` | op | keep your game mode when entering |
+| `vystormworlds.groups.bypass` | nobody | keep one inventory in every inventory group (no swap); when it is taken away, the next group change swaps as usual |
+| `vystormworlds.maintenance` | op | enter and stay in worlds with `maintenance: true` |
 
 ## Configuration
 
@@ -172,7 +259,7 @@ Properties for `/worlds set`: `display-name, description, icon, game-mode, diffi
 | `adopt-loaded-worlds` | `true` | add loaded worlds missing in worlds.yml (other plugins' worlds hidden, not auto-loaded) |
 | `default-group` | `default` | group of worlds without one |
 | `groups.enabled` | `true` | separate inventories per group |
-| `groups.separate` | all six | `inventory, ender-chest, experience, health, hunger, effects` |
+| `groups.separate` | all seven | `inventory, ender-chest, experience, health, hunger, effects, max-health` |
 | `groups.notify` | `true` | action bar note on a group switch |
 | `teleport.safe-radius` | `8` | safe spot search radius (0-32) |
 | `teleport.return-to-last-position` | `true` | selector left-click returns to the last position |

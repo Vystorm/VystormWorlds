@@ -143,6 +143,27 @@ class GeneratorTest {
         assertFalse(again.problems().isEmpty());
     }
 
+    /** Paper 26.4 ignores bukkit.yml: a tall world with a generator silently got vanilla land. */
+    @Test
+    void writesPapersOwnListWhereTheServerHasOne() throws Exception {
+        java.nio.file.Path paper = dir.resolve("paper-global.yml"), bukkit = dir.resolve("none.yml");
+        var files = Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface.DEFAULT;
+        String head = "# top\nwatchdog:\n  timeout-seconds: 60\n\n# keyed by world name\n", tail = "# last\nzzz: 'a: b'\n";
+        java.nio.file.Files.writeString(paper, head + "world-generators: {}\n" + tail);
+        assertEquals(paper, Generators.configure(files, paper, bukkit, "world_vystormworlds_a.b", "VystormStrata:alps:7"));
+        assertEquals(head + "world-generators:\n  'world_vystormworlds_a.b':\n    generator: 'VystormStrata:alps:7'\n" + tail, java.nio.file.Files.readString(paper));
+        Generators.configure(files, paper, bukkit, "two", "Iris");
+        assertEquals("Iris", Generators.configured(paper, bukkit, "TWO")[0]);
+        assertEquals("", Generators.configured(paper, bukkit, "three")[0]);
+        Generators.configure(files, paper, bukkit, "two", "");
+        Generators.configure(files, paper, bukkit, "world_vystormworlds_a.b", null);
+        assertEquals(head + "world-generators: {}\n" + tail, java.nio.file.Files.readString(paper));
+        assertFalse(java.nio.file.Files.exists(bukkit));
+        java.nio.file.Files.writeString(paper, "watchdog: {}\n"); // up to 26.3
+        assertEquals(bukkit, Generators.configure(files, paper, bukkit, "two", "Iris"));
+        assertEquals("Iris", Generators.configured(paper, bukkit, "two")[0]);
+    }
+
     @Test
     void readsAndWritesBukkitYml() throws Exception {
         Path bukkit = dir.resolve("bukkit.yml");

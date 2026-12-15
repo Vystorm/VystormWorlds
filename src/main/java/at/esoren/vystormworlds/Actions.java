@@ -33,7 +33,7 @@ final class Actions {
 
     private void travel(Player player, WorldSettings w, boolean preferLast, boolean selector, double approved) {
         if (selector && plugin.menus().selectorDestination(player, w.name) == null) return;
-        World world = WorldManager.loaded(w.name);
+        World world = WorldManager.ensureLoaded(plugin, w.name);
         Access.Result result = world != null && world.equals(player.getWorld()) ? Access.Result.OK : plugin.rules().access(player, w, world);
         if (result != Access.Result.OK && result != Access.Result.PAY) {
             plugin.rules().explain(player, w, result);
@@ -52,7 +52,8 @@ final class Actions {
             return;
         }
         Location target = plugin.teleports().arrival(player, world, w, preferLast);
-        plugin.teleports().land(player, target, spot -> {
+        // 1.26.0: warmup, cooldown and combat block of the world the player is in
+        gated(player, () -> plugin.teleports().land(player, target, spot -> {
             if (selector && plugin.menus().selectorDestination(player, w.name) == null) return;
             if (spot == null) {
                 if (preferLast && target.equals(plugin.teleports().last(player, world)) && !target.equals(Teleports.spawn(world, w))) {
@@ -66,7 +67,13 @@ final class Actions {
             }
             if (plugin.rules().quotedTeleport(player, spot, price, retry))
                 plugin.core().compat().platform().sendActionBar(player, lang().component(player, "teleported", "world", Menus.title(w)));
-        });
+        }));
+    }
+
+    /** Through the teleport gate (1.26.0) when there is one. */
+    void gated(Player player, Runnable go) {
+        TeleportGate gate = plugin.gate();
+        if (gate == null) go.run(); else gate.start(player, go);
     }
 
     void go(Player player, WorldSettings w, World world, boolean preferLast) {
@@ -81,6 +88,25 @@ final class Actions {
         });
     }
 
+    /**
+     * {@code /worlds move FROM TO} (1.25.0): everyone in FROM to the spawn of TO, each with a safe teleport. The entry
+     * rules of TO apply as for {@code /worlds tp WORLD PLAYER}. One summary line when all are done.
+     */
+    void moveAll(CommandSender sender, World from, WorldSettings to, World target) {
+        List<Player> players = List.copyOf(from.getPlayers());
+        if (players.isEmpty()) { lang().send(sender, "move-nobody", "world", from.getName()); return; }
+        int[] counts = new int[2];
+        for (Player player : players) {
+            lang().send(player, "move-notice", "world", Menus.title(to));
+            go(player, to, target, false, ok -> {
+                counts[ok && target.equals(player.getWorld()) ? 0 : 1]++;
+                if (counts[0] + counts[1] < players.size()) return;
+                plugin.audit(sender, from.getName(), (counts[1] > 0 ? "PARTLY " : "") + "/worlds move " + from.getName() + " " + to.name + " (" + counts[0] + "/" + players.size() + ")");
+                lang().send(sender, counts[1] == 0 ? "moved-all" : "moved-some", "world", from.getName(), "target", to.name, "count", counts[0], "failed", counts[1]);
+            });
+        }
+    }
+
     // ------------------------------------------------------------------ changes
 
     /** After a property change: save, apply to the loaded world, update links and players. */
@@ -92,11 +118,14 @@ final class Actions {
         }
         plugin.links().sync();
         plugin.rules().recheckAll();
+        plugin.rules().enforceMaintenance(w);
         return saved;
     }
 
     /** Sets a property; messages go to the sender. */
     boolean setProperty(CommandSender sender, WorldSettings w, String key, String value) {
+        // 1.26.0: one permission per setting, checked now (not only when the command was listed)
+        if (Properties.KEYS.contains(key) && !sender.hasPermission(Properties.node(key))) { lang().send(sender, "denied-setting", "key", key, "node", Properties.node(key)); return false; }
         if (Features.blocks(plugin.owner().getConfig(), w, key, value)) { lang().send(sender, Features.OFF); return false; }
         String error = Properties.set(w, key, value, name -> plugin.registry().contains(name) || WorldManager.loaded(name) != null);
         if (error != null) {
@@ -120,6 +149,8 @@ final class Actions {
         java.util.function.Predicate<String> exists = name -> plugin.registry().contains(name) || WorldManager.loaded(name) != null;
         java.util.Map<String, String> checked = new java.util.LinkedHashMap<>();
         for (var entry : changes.entrySet()) {
+            if (Properties.KEYS.contains(entry.getKey()) && !sender.hasPermission(Properties.node(entry.getKey())))
+                return new PendingChanges.Problem("denied-setting", entry.getKey(), Properties.node(entry.getKey()));
             PendingChanges.Problem problem = PendingChanges.check(w, checked, entry.getKey(), entry.getValue(), plugin.owner().getConfig(), exists);
             if (problem != null) return problem;
             checked.put(entry.getKey(), entry.getValue());
@@ -185,7 +216,7 @@ final class Actions {
 
     boolean companion(CommandSender sender, WorldSettings parent, WorldKind kind) {
         String linked = kind == WorldKind.NETHER ? parent.nether : parent.end;
-        if (!linked.isBlank() || parent.kind.environment != World.Environment.NORMAL || parent.customHeight()) {
+        if (!linked.isBlank() || parent.kind.environment != World.Environment.NORMAL || parent.packWorld()) {
             lang().send(sender, "links-overworld");
             return false;
         }
@@ -338,6 +369,8 @@ final class Actions {
     void importList(CommandSender sender) {
         if (!Features.on(plugin.owner().getConfig(), Features.MANAGEMENT)) { lang().send(sender, Features.OFF); return; }
         List<WorldPaths.Candidate> candidates = plugin.manager().paths().candidates(plugin.usedNames());
+        // 1.25.0: an admin who types /worlds import after switching from Multiverse learns about the one-step import
+        if (MultiverseImport.present(plugin.migration().pluginsFolder())) lang().send(sender, "mv-found", "label", "worlds");
         if (candidates.isEmpty()) { lang().send(sender, "import-none"); return; }
         lang().send(sender, "import-header", "count", candidates.size());
         for (WorldPaths.Candidate c : candidates) {
@@ -362,7 +395,7 @@ final class Actions {
         boolean kindGiven = options.stream().anyMatch(o -> o.indexOf(':') < 0 && WorldKind.parse(o) != null);
         if (!kindGiven) w.kind = candidate.kind();
         if (w.generator.none()) {
-            String[] bukkit = Generators.bukkitYml(java.nio.file.Path.of("bukkit.yml"), candidate.name());
+            String[] bukkit = Generators.configured(Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, candidate.name());
             try { w.generator = GeneratorSpec.parse(bukkit[0]); } catch (IllegalArgumentException ignored) { }
             if (w.biomeProvider.isBlank()) w.biomeProvider = bukkit[1];
             if (!w.generator.none()) lang().send(sender, "import-bukkit-generator", "generator", w.generator.toString());

@@ -62,6 +62,34 @@ final class WorldManager {
 
     boolean busy(String name) { return busy.contains(WorldRegistry.key(name)); }
 
+    /**
+     * The name the server gives a world of the Vystorm Worlds data pack ({@code <level>_vystormworlds_<name>}), where
+     * bukkit.yml (paper-global.yml) names its generator; every other world keeps its own name.
+     */
+    static String serverName(WorldSettings w) {
+        if (!w.packWorld() || Bukkit.getWorlds().isEmpty()) return w.name;
+        return packName(Bukkit.getWorlds().getFirst().getName(), w.name);
+    }
+
+    static String packName(String level, String name) { return level + "_" + DimensionPack.NAMESPACE + "_" + name.toLowerCase(Locale.ROOT); }
+
+    /**
+     * The entry of a data pack world by the name the server gives it while it starts ({@code <level>_vystormworlds_<name>}
+     * or {@code vystormworlds:<name>}); null for any other name. The longest matching name wins.
+     */
+    static WorldSettings packEntry(java.util.Collection<WorldSettings> all, String serverName) {
+        if (serverName == null) return null;
+        String lower = serverName.toLowerCase(Locale.ROOT);
+        WorldSettings best = null;
+        for (WorldSettings w : all) {
+            if (!w.packWorld()) continue;
+            String own = w.name.toLowerCase(Locale.ROOT);
+            if ((lower.endsWith("_" + DimensionPack.NAMESPACE + "_" + own) || lower.equals(DimensionPack.NAMESPACE + ":" + own))
+                    && (best == null || own.length() > best.name.length())) best = w;
+        }
+        return best;
+    }
+
     // static on purpose: used from every class and from tests, so the Core call stays the static one
     static World loaded(String name) {
         if (name == null || name.isBlank()) return null;
@@ -88,11 +116,20 @@ final class WorldManager {
         return world.getName().equals(main.getName() + "_nether") || world.getName().equals(main.getName() + "_the_end");
     }
 
+    /** A dimension of a datapack that the server loads at start as {@code <level>_<namespace>_<id>} (not Worlds' own height pack). */
+    static boolean datapackDimension(World world) {
+        if (world == null || Bukkit.getWorlds().isEmpty()) return false;
+        org.bukkit.NamespacedKey key = world.getKey();
+        if (key.getNamespace().equals("minecraft") || key.getNamespace().equals(DimensionPack.NAMESPACE)) return false;
+        String main = Bukkit.getWorlds().getFirst().getName();
+        return world.getName().equals(main + "_" + key.getNamespace() + "_" + key.getKey().replace('/', '_'));
+    }
+
     Path folder(String name) {
         World world = loaded(name);
         if (world != null) return world.getWorldFolder().toPath();
         WorldSettings w = plugin.registry().get(name);
-        return w != null && w.customHeight() ? paths.folder(DimensionPack.NAMESPACE, name) : paths.folder(name);
+        return w != null && w.packWorld() ? paths.folder(DimensionPack.NAMESPACE, name) : paths.folder(name);
     }
 
     /** Folders that must never be removed: every other loaded world and the main world. */
@@ -111,8 +148,49 @@ final class WorldManager {
         }
     }
 
+    /**
+     * 1.25.0: a world that was loaded before (its seed is known) but whose folder is gone (moved, deleted, a drive that
+     * is not mounted) is not loaded at start: the server would make new land under the old name and players would land
+     * there. It stays in worlds.yml with a load error; {@code /worlds load NAME} makes it new on purpose.
+     */
+    boolean folderGone(WorldSettings w) {
+        if (w.serverWorld || w.packWorld() || w.seed == null) return false;
+        Path folder = folder(w.name);
+        if (Files.isDirectory(folder)) return false;
+        String reason = "world folder missing (" + folder + "); /worlds load " + w.name + " makes new land";
+        loadErrors.put(WorldRegistry.key(w.name), reason);
+        plugin.owner().getLogger().severe("World " + w.name + " is not loaded: its folder " + folder + " is gone. Put the folder back and run /worlds load "
+                + w.name + ", or run it without the folder to make new land under that name.");
+        return true;
+    }
+
     /** Loads the world (or returns it if loaded) and applies its properties. Never falls back to vanilla terrain. */
     Outcome load(WorldSettings w) { return load(w, false); }
+
+    /**
+     * The world, loaded first when idle-unload had unloaded it (1.26.0). Every way in (selector, tp, portals, respawn,
+     * moving players, the API) asks here. Null when it is not loaded and was not unloaded for being idle (an admin
+     * unloaded it, or it failed to load).
+     */
+    /** {@link #ensureLoaded(String)} for callers that may run before the manager exists (tests, early events). */
+    static World ensureLoaded(FullMode plugin, String name) {
+        World world = loaded(name);
+        if (world != null || plugin == null || plugin.manager() == null) return world;
+        return plugin.manager().ensureLoaded(name);
+    }
+
+    World ensureLoaded(String name) {
+        World world = loaded(name);
+        if (world != null) return world;
+        IdleWorlds idle = plugin.idle();
+        WorldSettings w = plugin.registry().get(name);
+        if (idle == null || w == null || !idle.sleeping(name) || busy(name)) return null;
+        Outcome outcome = load(w);
+        if (outcome.world() == null) return null;
+        idle.woke(name);
+        plugin.owner().getLogger().info("Loaded idle world " + w.name + " again on demand.");
+        return outcome.world();
+    }
 
     /**
      * As {@link #load(WorldSettings)}; {@code creating}: a brand-new world, whose spawn is searched in the background
@@ -127,7 +205,7 @@ final class WorldManager {
             loadErrors.put(WorldRegistry.key(w.name), reason);
             return Outcome.fail(reason);
         }
-        if (w.customHeight()) {
+        if (w.packWorld()) {
             // created by the server from the data pack while it starts; never create it here with the vanilla height
             String reason = "custom build height: created by the server on the next restart";
             loadErrors.put(WorldRegistry.key(w.name), reason);
@@ -147,6 +225,17 @@ final class WorldManager {
         } else if (w.kind == WorldKind.VOID) {
             generator = plugin.voidGenerator();
         }
+        boolean vanilla = generator == null && biomes == null;
+        if (!w.zones.active().isEmpty()) {
+            Generators.Resolved zoned = WorldZones.wrap(generators, w, generator, biomes, at.esoren.vystormworlds.zones.ZoneGenerator.supported());
+            if (zoned.failed()) {
+                loadErrors.put(WorldRegistry.key(w.name), zoned.error());
+                plugin.owner().getLogger().warning("World " + w.name + " not loaded: " + zoned.error() + ". It stays unloaded so it is not generated with the wrong terrain.");
+                return Outcome.fail(zoned.error());
+            }
+            generator = zoned.generator();
+            biomes = zoned.biomes();
+        }
         if (w.customHeight() && !paths.customHeights()) return Outcome.fail("custom build heights need Minecraft 26.x");
         WorldCreator creator = paths.modern()
                 ? plugin.core().compat().world().worldCreator(new NamespacedKey(w.customHeight() ? DimensionPack.NAMESPACE : NamespacedKey.MINECRAFT, w.name.toLowerCase(Locale.ROOT)))
@@ -161,8 +250,23 @@ final class WorldManager {
         }
         if (generator != null) creator.generator(generator);
         if (biomes != null) creator.biomeProvider(biomes);
-        boolean provisionalSpawn = creating && generator == null && biomes == null && w.kind.environment == World.Environment.NORMAL
+        boolean provisionalSpawn = creating && vanilla && w.kind.environment == World.Environment.NORMAL
                 && w.spawn == null && forceSpawn(creator, 0, 64, 0);
+        // Before 26.x the server looks for a spawn itself when it creates a world and builds up to 11 x 11 full chunks
+        // for it (all of them over the sea). Land made before zones are added could never become zone land. For this
+        // first load only, the vanilla land comes through a generator that names a fixed spawn; the plugin's own search
+        // (findSpawn) then finds the dry spot. From the next load on the world has no generator at all.
+        if (!provisionalSpawn && creating && vanilla && w.kind.environment == World.Environment.NORMAL && w.spawn == null) {
+            creator.generator(new FixedSpawnVanilla());
+            provisionalSpawn = true;
+        }
+        // the spawn area of a new world is not built and kept by the server; the plugin keeps it loaded where wanted (keep-spawn-loaded)
+        if (creating) noSpawnArea(creator);
+        // 1.26.0: other zones or another game version than at its last load: the land it has is written down first
+        if (!creating && plugin.existingLand() != null) {
+            try { plugin.existingLand().beforeLoad(w); }
+            catch (RuntimeException failure) { plugin.owner().getLogger().log(Level.WARNING, "World " + w.name + ": its old land could not be checked", failure); }
+        }
         World world;
         try {
             world = creator.createWorld();
@@ -172,6 +276,16 @@ final class WorldManager {
             return Outcome.fail(String.valueOf(failure.getMessage()));
         }
         if (world == null) { loadErrors.put(WorldRegistry.key(w.name), "server refused"); return Outcome.fail("server refused"); }
+        if (creating) noSpawnChunks(world);
+        if (world.getGenerator() instanceof at.esoren.vystormworlds.zones.ZoneGenerator zones) {
+            String refused = plugin.zones().start(world, zones);
+            if (refused != null) {
+                if (!Bukkit.unloadWorld(world, false)) plugin.owner().getLogger().severe("World " + w.name + " could not be unloaded again. Stop the server and change its zones before players go there.");
+                loadErrors.put(WorldRegistry.key(w.name), refused);
+                plugin.owner().getLogger().warning("World " + w.name + " not loaded: " + refused + ". It stays unloaded so it is not generated with the wrong terrain.");
+                return Outcome.fail(refused);
+            }
+        }
         if (provisionalSpawn) spawnPending.add(world.getUID());
         loadErrors.remove(WorldRegistry.key(w.name));
         if (w.seed == null) w.seed = world.getSeed();
@@ -202,6 +316,12 @@ final class WorldManager {
         try {
             if (plugin.borders() != null) plugin.borders().apply(world, w);
             // world-rules.enabled false (1.17.0): the world keeps what it has; nothing of worlds.yml is applied to it
+            // 1.26.0: a read-only template is not saved by the server (edit mode turns saving on again)
+            if (plugin.instances() != null) {
+                // saved once when it becomes a template, so its folder (the master for instances) is current
+                if (plugin.instances().noSave(world)) { if (noSave.add(world.getUID())) world.save(); world.setAutoSave(false); }
+                else if (noSave.remove(world.getUID())) world.setAutoSave(true);
+            }
             if (!Features.on(plugin.owner().getConfig(), Features.WORLD_RULES)) return;
             if (!w.difficulty.isEmpty()) world.setDifficulty(Difficulty.valueOf(w.difficulty.toUpperCase(Locale.ROOT)));
             world.setPVP(w.pvp);
@@ -218,6 +338,9 @@ final class WorldManager {
             plugin.owner().getLogger().log(Level.WARNING, "Could not apply all properties to " + world.getName(), failure);
         }
     }
+
+    /** Worlds whose saving this manager switched off (templates); only those get it back. */
+    private final Set<java.util.UUID> noSave = new HashSet<>();
 
     /** Only release a cycle this manager previously locked. */
     private final Set<java.util.UUID> timeLocks = new HashSet<>(), weatherLocks = new HashSet<>();
@@ -258,8 +381,8 @@ final class WorldManager {
                 org.bukkit.plugin.Plugin owner = generators.plugin(w.generator.plugin());
                 if (owner == null) return Outcome.fail("generator plugin " + w.generator.plugin() + " is not installed");
                 if (!Generators.loadsAtStartup(owner)) return Outcome.fail(owner.getName() + " must load at server start (load: STARTUP in its plugin.yml) to generate a world with a custom build height; otherwise the server would create it with vanilla terrain");
-                try { Generators.writeBukkitYml(plugin.core().data().files(), java.nio.file.Path.of("bukkit.yml"), bukkitName, w.generator.toString()); }
-                catch (IOException failure) { return Outcome.fail("bukkit.yml: " + failure.getMessage()); }
+                try { Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, bukkitName, w.generator.toString()); }
+                catch (IOException failure) { return Outcome.fail("the server's list of generators: " + failure.getMessage()); }
             }
             try { DimensionPack.write(plugin.core().data().files(), paths.datapackLevel(), w.name, w.kind, w.minY, w.height, plugin.owner().getServer().getClass().getClassLoader()); }
             catch (IOException | RuntimeException failure) {
@@ -286,6 +409,42 @@ final class WorldManager {
      * not search one itself: that search generates chunk after chunk on the server thread and froze the server for
      * a minute and more. False on servers without the method (they keep the vanilla search).
      */
+    /**
+     * Minecraft 1.20.5 to 1.21 keep 11 x 11 chunks around the spawn loaded (game rule spawnChunkRadius); moving the spawn
+     * to the dry spot builds them at once, before zones can be added. A new world gets 0, as on 26.x, which has no
+     * spawn chunks; {@code keep-spawn-loaded} keeps the spawn loaded where wanted.
+     */
+    @SuppressWarnings("unchecked")
+    static boolean noSpawnChunks(World world) {
+        GameRule<?> rule = GameRule.getByName("spawnChunkRadius");
+        if (rule == null || rule.getType() != Integer.class) return false;
+        try { return world.setGameRule((GameRule<Integer>) rule, 0); }
+        catch (RuntimeException | LinkageError refused) { return false; }
+    }
+
+    /** The server's own land, with a fixed spawn at 0 64 0 so the server does not search (and build) one. */
+    static final class FixedSpawnVanilla extends org.bukkit.generator.ChunkGenerator {
+        @Override public boolean shouldGenerateNoise() { return true; }
+        @Override public boolean shouldGenerateSurface() { return true; }
+        @Override public boolean shouldGenerateCaves() { return true; }
+        @Override public boolean shouldGenerateDecorations() { return true; }
+        @Override public boolean shouldGenerateMobs() { return true; }
+        @Override public boolean shouldGenerateStructures() { return true; }
+        @Override public Location getFixedSpawnLocation(World world, java.util.Random random) { return new Location(world, 0.5, 64, 0.5); }
+    }
+
+    /** Asks Paper not to build and keep the spawn area of a world it creates; false where the server has no such switch. */
+    static boolean noSpawnArea(WorldCreator creator) {
+        try {
+            Class<?> tri = Class.forName("net.kyori.adventure.util.TriState");
+            Object off = tri.getField("FALSE").get(null);
+            WorldCreator.class.getMethod("keepSpawnLoaded", tri).invoke(creator, off);
+            return true;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException absent) {
+            return false;
+        }
+    }
+
     static boolean forceSpawn(WorldCreator creator, int x, int y, int z) {
         return WorldCompat.INSTANCE.forceSpawn(creator, x, y, z);
     }
@@ -410,8 +569,21 @@ final class WorldManager {
     /** Where players go when their world closes: the main world's spawn. */
     static Location fallback() { return Bukkit.getWorlds().getFirst().getSpawnLocation(); }
 
+    /**
+     * The main world's spawn, moved to a safe spot (1.25.0): the spawn chunk is loaded first, then a spot without lava,
+     * void or suffocation is searched around it; if there is none, the highest block of the spawn column.
+     */
+    static Location safeFallback() {
+        Location spawn = fallback().add(0.5, 0, 0.5);
+        World world = spawn.getWorld();
+        world.getChunkAt(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4);
+        Location safe = Teleports.safe(spawn, 8);
+        if (safe != null) return safe;
+        return new Location(world, spawn.getX(), world.getHighestBlockYAt(spawn.getBlockX(), spawn.getBlockZ()) + 1, spawn.getZ(), spawn.getYaw(), spawn.getPitch());
+    }
+
     private void evacuate(World world) {
-        Location target = fallback();
+        Location target = safeFallback();
         for (Player player : List.copyOf(world.getPlayers())) {
             boolean moved = player.teleport(target) && !world.equals(player.getWorld());
             plugin.lang().send(player, moved ? "evacuated" : "unload-failed", "world", world.getName());
@@ -426,7 +598,9 @@ final class WorldManager {
         evacuate(world);
         if (!world.getPlayers().isEmpty()) return "unload-failed";
         world.removePluginChunkTickets(plugin.owner());
-        return Bukkit.unloadWorld(world, true) ? null : "unload-failed";
+        // 1.26.0: a read-only template is never saved, also not when it is unloaded
+        boolean save = plugin.instances() == null || !plugin.instances().noSave(world);
+        return Bukkit.unloadWorld(world, save) ? null : "unload-failed";
     }
 
     private Path backupTarget(String name, String what) {
@@ -435,7 +609,10 @@ final class WorldManager {
     }
 
     /** Deletes a world: unload, then move its folder to backups (or erase it), then forget it. */
-    void delete(String name, Consumer<String> done) {
+    void delete(String name, Consumer<String> done) { delete(name, null, done); }
+
+    /** As {@link #delete(String, Consumer)}; {@code keepBackup} null = as delete.backup says (instances: false). */
+    void delete(String name, Boolean keepBackup, Consumer<String> done) {
         WorldSettings w = plugin.registry().get(name);
         World world = loaded(name);
         if (world != null && serverWorld(world) || w != null && w.serverWorld) { done.accept("server-world"); return; }
@@ -449,7 +626,7 @@ final class WorldManager {
         catch (IOException refused) {
             if (Files.exists(folder)) { plugin.owner().getLogger().warning(refused.getMessage()); done.accept("refused"); return; }
         }
-        boolean backup = plugin.owner().getConfig().getBoolean("delete.backup", true);
+        boolean backup = keepBackup != null ? keepBackup : plugin.owner().getConfig().getBoolean("delete.backup", true);
         busy.add(WorldRegistry.key(name));
         Path target = backupTarget(name, "deleted");
         org.bukkit.configuration.file.YamlConfiguration metadata = new org.bukkit.configuration.file.YamlConfiguration();
@@ -464,10 +641,10 @@ final class WorldManager {
                 if (other.respawnWorld.equalsIgnoreCase(name)) metadata.set(prefix + "respawn-world", name);
             }
         }
-        if (backup && w != null && w.customHeight() && paths.customHeights()) {
+        if (backup && w != null && w.packWorld() && paths.customHeights()) {
             Path data = DimensionPack.folder(paths.datapackLevel()).resolve("data").resolve(DimensionPack.NAMESPACE);
             try {
-                for (String part : List.of("dimension", "dimension_type"))
+                for (String part : w.customHeight() ? List.of("dimension", "dimension_type") : List.of("dimension"))
                     metadata.set("datapack." + part, Files.readString(data.resolve(part).resolve(name.toLowerCase(Locale.ROOT) + ".json")));
             } catch (IOException failure) {
                 busy.remove(WorldRegistry.key(name));
@@ -498,13 +675,13 @@ final class WorldManager {
             plugin.tasks().now(() -> {
                 busy.remove(WorldRegistry.key(name));
                 if (result != null) { done.accept("delete-failed"); return; }
-                if (w != null && w.customHeight() && paths.customHeights()) {
+                if (w != null && w.packWorld() && paths.customHeights()) {
                     try { DimensionPack.remove(paths.datapackLevel(), name); }
                     catch (IOException failure) { plugin.owner().getLogger().log(Level.WARNING, "Could not remove the data pack files of " + name, failure); }
-                    if (w.generator.type() == GeneratorSpec.Type.PLUGIN) {
+                    if (w.generator.type() == GeneratorSpec.Type.PLUGIN || w.datapack) {
                         String bukkitName = Bukkit.getWorlds().getFirst().getName() + "_" + DimensionPack.NAMESPACE + "_" + name.toLowerCase(Locale.ROOT);
-                        try { Generators.writeBukkitYml(plugin.core().data().files(), java.nio.file.Path.of("bukkit.yml"), bukkitName, ""); }
-                        catch (IOException failure) { plugin.owner().getLogger().log(Level.WARNING, "Could not remove " + bukkitName + " from bukkit.yml", failure); }
+                        try { Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, bukkitName, ""); }
+                        catch (IOException failure) { plugin.owner().getLogger().log(Level.WARNING, "Could not remove " + bukkitName + " from the server's list of generators", failure); }
                     }
                 }
                 plugin.registry().remove(name);
@@ -544,7 +721,7 @@ final class WorldManager {
                 done.accept("restore-refused"); return;
             }
             WorldSettings settings = WorldSettings.read(name, yaml.getConfigurationSection("settings"));
-            if (settings.serverWorld || settings.customHeight() || !settings.problems.isEmpty()) { done.accept("restore-refused"); return; }
+            if (settings.serverWorld || settings.packWorld() || !settings.problems.isEmpty()) { done.accept("restore-refused"); return; }
             busy.add(WorldRegistry.key(name));
             plugin.tasks().async(() -> {
                 Path stage = null;
@@ -667,7 +844,7 @@ final class WorldManager {
      */
     static CloneMode cloneMode(boolean loaded, boolean serverWorld, WorldSettings from) {
         if (!loaded) return CloneMode.OFFLINE;
-        if (serverWorld || from == null || from.serverWorld || from.customHeight() || from.hidden && !from.autoload) return CloneMode.LIVE;
+        if (serverWorld || from == null || from.serverWorld || from.packWorld() || from.hidden && !from.autoload) return CloneMode.LIVE;
         return CloneMode.RELOAD;
     }
 
@@ -684,7 +861,7 @@ final class WorldManager {
     void cloneWorld(String source, String targetName, boolean confirmed, Consumer<String> done) {
         WorldSettings from = plugin.registry().get(source);
         World world = loaded(source);
-        if (from != null && from.customHeight()) { done.accept("clone-height"); return; }
+        if (from != null && from.packWorld()) { done.accept("clone-height"); return; }
         if (from == null && world == null) { done.accept("unknown-world"); return; }
         String problem = checkNewName(targetName);
         if (problem != null) { done.accept(problem); return; }
@@ -767,6 +944,10 @@ final class WorldManager {
         copy.netherDisabled = false;
         copy.endDisabled = false;
         copy.displayName = "";
+        copy.template = false;
+        copy.temporary = false;
+        copy.instanceOf = "";
+        copy.managedBy = "";
         if (adopted) {
             copy.autoload = true;
             copy.hidden = false;
@@ -780,8 +961,24 @@ final class WorldManager {
         List<java.util.concurrent.CompletableFuture<Chunk>> futures = new ArrayList<>();
         for (int cx = (x >> 4) - r; cx <= (x >> 4) + r; cx++)
             for (int cz = (z >> 4) - r; cz <= (z >> 4) + r; cz++) futures.add(plugin.core().compat().platform().getChunkAtAsync(world, cx, cz));
+        // 1.25.0: in a world without players the server unloads chunks without a ticket at once, so the safe-spot search
+        // found them unloaded and refused ("No safe spot found") on the first visit of an empty world. A plugin ticket
+        // holds them until the teleport is done.
         java.util.concurrent.CompletableFuture.allOf(futures.toArray(java.util.concurrent.CompletableFuture[]::new))
-                .whenComplete((ok, failure) -> plugin.tasks().now(then));
+                .whenComplete((ok, failure) -> plugin.tasks().now(() -> {
+                    List<long[]> held = new ArrayList<>();
+                    for (int cx = (x >> 4) - r; cx <= (x >> 4) + r; cx++)
+                        for (int cz = (z >> 4) - r; cz <= (z >> 4) + r; cz++)
+                            if (world.addPluginChunkTicket(cx, cz, plugin.owner())) held.add(new long[] {cx, cz});
+                    try {
+                        then.run();
+                    } finally {
+                        if (!held.isEmpty()) plugin.tasks().later(100L, () -> {
+                            if (WorldManager.loaded(world.getName()) != world) return;
+                            for (long[] c : held) world.removePluginChunkTicket((int) c[0], (int) c[1], plugin.owner());
+                        });
+                    }
+                }));
     }
 
     Collection<String> loadErrorNames() { return loadErrors.keySet(); }

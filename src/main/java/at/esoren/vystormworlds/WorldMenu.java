@@ -69,6 +69,8 @@ final class WorldMenu {
         if (refused != null) return refused;
         WorldSettings w = world(name);
         if (w == null) return gone(player, name);
+        if (Properties.KEYS.contains(key) && !player.hasPermission(Properties.node(key)))
+            return error(player, "denied-setting", "key", text(player, label(key)), "node", Properties.node(key));
         PendingChanges.Problem problem = PendingChanges.check(w, pending, key, value, plugin.owner().getConfig(), worldExists());
         if (problem != null) return error(player, problem.error(), "key", text(player, label(key)), "value", value, "world", value);
         Map<String, String> next = PendingChanges.put(w, pending, key, value, worldExists());
@@ -170,6 +172,55 @@ final class WorldMenu {
         return Result.ok();
     }
 
+    // ------------------------------------------------------------------ generator zones (1.24.0)
+
+    /** What the zone menus show, or null when the world is gone. */
+    ZoneView zones(Player player, String name) {
+        WorldSettings w = world(name);
+        if (w == null) return null;
+        List<AdminPages.Choice> generators = plugin.manager().generators().choices().stream()
+                .map(c -> new AdminPages.Choice(c.value(), text(player, c.preset() ? "generator-preset" : "generator-plugin", "name", c.label(key -> text(player, key))))).toList();
+        World loaded = WorldManager.loaded(w.name);
+        String error = plugin.manager().loadError(w.name), refused = plugin.zones().refusal(player, w);
+        return new ZoneView(w.name, w.zones, generators, refused == null ? "" : refused, error == null ? "" : error,
+                loaded == null ? 0 : loaded.getPlayers().size(), plugin.zones().waiting(w), plugin.zones().preparation().percent(loaded), plugin.zones().preparation().distance(),
+                plugin.existingLand() == null ? null : plugin.existingLand().progress(w.name));
+    }
+
+    /** {@code /worlds zones WORLD <words>}; {@code seen} = the zone the player saw at the number in the words, or null. */
+    Result changeZones(Player player, String name, List<String> words, at.esoren.vystormworlds.zones.Zone seen) {
+        Result refused = refuse(player, "zones");
+        if (refused == null) refused = broken(player);
+        if (refused != null) return refused;
+        WorldSettings w = world(name);
+        if (w == null) return gone(player, name);
+        if (seen != null) {
+            int at = Integer.parseInt(words.get(1)) - 1;
+            if (at >= w.zones.zones().size() || !w.zones.zones().get(at).equals(seen)) return error(player, "zone-changed");
+        }
+        boolean land;
+        try { land = plugin.zones().edit(player, w, words); }
+        catch (IllegalArgumentException bad) { return error(player, "zones-bad", "problem", plugin.zones().why(player, bad)); }
+        return Result.ok(text(player, land && plugin.zones().waiting(w) ? "zone-saved-waiting" : "zones-saved", "world", w.name));
+    }
+
+    /** Unloads and loads the world, so that saved zones apply; players inside go to the main world. */
+    Result reloadZones(Player player, String name) {
+        Result refused = refuse(player, "unload");
+        if (refused == null) refused = refuse(player, "load");
+        if (refused != null) return refused;
+        WorldSettings w = world(name);
+        if (w == null) return gone(player, name);
+        if (plugin.manager().busy(name)) return error(player, "busy", "world", name);
+        if (WorldManager.loaded(name) != null) {
+            String problem = plugin.manager().unload(name);
+            plugin.audit(player, name, (problem == null ? "" : "FAILED ") + "/worlds unload " + name);
+            if (problem != null) return error(player, problem, "world", name);
+        }
+        command(player, "load", name);
+        return WorldManager.loaded(name) != null ? Result.ok(text(player, "loaded", "world", name)) : error(player, "zones-bad", "problem", String.valueOf(plugin.manager().loadError(name)));
+    }
+
     // ------------------------------------------------------------------ spawn and border centre
 
     /** {@code /worlds setspawn}: the player stands in the world. */
@@ -260,6 +311,38 @@ final class WorldMenu {
         if (confirmed) command(player, "clone", w.name, to, "confirm");
         else command(player, "clone", w.name, to);
         return ran(player, DangerZone.command(DangerZone.Kind.CLONE, w.name, null, to, confirmed));
+    }
+
+    /** 1.26.0: a new instance of a template (the command answers when the copy is done). */
+    Result instanceNew(Player player, String name) {
+        Result refused = refuse(player, "instance");
+        if (refused != null) return refused;
+        WorldSettings w = world(name);
+        if (w == null) return gone(player, name);
+        if (!w.template) return error(player, "not-template", "world", name);
+        command(player, "instance", w.name);
+        return ran(player, "/worlds instance " + w.name);
+    }
+
+    /** 1.26.0: edit mode of a template on or off. */
+    Result instanceEdit(Player player, String name, boolean on) {
+        Result refused = refuse(player, "instance");
+        if (refused != null) return refused;
+        WorldSettings w = world(name);
+        if (w == null) return gone(player, name);
+        command(player, "instance", "edit", w.name, on ? "on" : "off");
+        return ran(player, "/worlds instance edit " + w.name + (on ? " on" : " off"));
+    }
+
+    /** 1.26.0: puts the world back to its template. */
+    Result resetTemplate(Player player, String name) {
+        Result refused = refuse(player, "reset");
+        if (refused != null) return refused;
+        WorldSettings w = world(name);
+        if (w == null) return gone(player, name);
+        if (w.instanceOf.isEmpty()) return error(player, "no-template", "world", name);
+        command(player, "reset", w.name);
+        return ran(player, "/worlds reset " + w.name);
     }
 
     boolean needsCloneConfirm(String name) {

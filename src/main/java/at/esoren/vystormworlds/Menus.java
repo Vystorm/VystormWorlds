@@ -177,7 +177,8 @@ final class Menus implements Listener {
         boolean showLocked = plugin.owner().getConfig().getBoolean("selector.show-locked", true);
         for (WorldSettings w : plugin.registry().all()) {
             World world = WorldManager.loaded(w.name);
-            if (w.hidden || world == null || plugin.rules().coreWorld(world)) continue;
+            boolean sleeping = world == null && plugin.idle() != null && plugin.idle().sleeping(w.name);
+            if (w.hidden || world == null && !sleeping || world != null && plugin.rules().coreWorld(world)) continue;
             Access.Result result = plugin.rules().access(player, w, world);
             if (result == Access.Result.NO_PERMISSION && !showLocked) continue;
             list.add(w);
@@ -226,7 +227,7 @@ final class Menus implements Listener {
             boolean here = player.getWorld().equals(world);
             List<Component> lore = new ArrayList<>();
             if (!w.description.isBlank()) lore.add(flat(MiniMessage.miniMessage().deserialize("<gray>" + w.description)));
-            lore.add(flat(lang().component(player, "selector-players", "players", world.getPlayers().size(), "limit", w.playerLimit > 0 ? "/" + w.playerLimit : "")));
+            lore.add(flat(lang().component(player, "selector-players", "players", world == null ? 0 : world.getPlayers().size(), "limit", w.playerLimit > 0 ? "/" + w.playerLimit : "")));
             if (!w.gameMode.isEmpty()) lore.add(flat(lang().component(player, "selector-mode", "mode", lang().plain(player, "mode-" + w.gameMode))));
             if (w.price > 0 && Money.available())
                 lore.add(flat(lang().component(player, Access.charges(w, plugin.rules().viewer(player, w)) ? "selector-price-" + w.priceMode : "selector-unlocked", "price", Money.format(w.price))));
@@ -430,6 +431,13 @@ final class Menus implements Listener {
         chests.world(player, name, null, null);
     }
 
+    /** The generator zones of a world (1.24.0). */
+    void zones(Player player, String name) {
+        if (off(player, Features.ADMIN_MENU) || off(player, Features.MANAGEMENT)) return;
+        if (panels != null && panels.openZones(player, name)) return;
+        chests.zones().open(player, name);
+    }
+
     /** "New world": the form page on screens, the create dialog otherwise. */
     void newWorld(Player player) {
         if (off(player, Features.ADMIN_MENU) || off(player, Features.MANAGEMENT)) return;
@@ -466,33 +474,35 @@ final class Menus implements Listener {
         List<SingleOptionDialogInput.OptionEntry> generators = new ArrayList<>();
         generators.add(SingleOptionDialogInput.OptionEntry.create("none", lang().component(player, "generator-none"), true));
         for (Generators.Choice choice : plugin.manager().generators().choices())
-            generators.add(SingleOptionDialogInput.OptionEntry.create(choice.value(), lang().component(player, choice.preset() ? "generator-preset" : "generator-plugin", "name", choice.label()), false));
+            generators.add(SingleOptionDialogInput.OptionEntry.create(choice.value(), lang().component(player, choice.preset() ? "generator-preset" : "generator-plugin", "name", choice.label(key -> lang().plain(player, key))), false));
         List<DialogInput> inputs = List.of(
                 DialogInput.text("name", lang().component(player, "create-name")).maxLength(32).build(),
                 DialogInput.singleOption("type", lang().component(player, "create-type"), kinds).build(),
                 DialogInput.singleOption("generator", lang().component(player, "create-generator"), generators).build(),
-                DialogInput.text("generator-id", lang().component(player, "create-generator-id")).maxLength(128).build(),
+                DialogInput.text("generator_id", lang().component(player, "create-generator-id")).maxLength(128).build(),
                 DialogInput.text("biomes", lang().component(player, "create-biomes")).maxLength(128).build(),
                 DialogInput.text("seed", lang().component(player, "create-seed")).maxLength(64).build(),
                 DialogInput.bool("structures", lang().component(player, "create-structures")).initial(true).build(),
                 DialogInput.bool("nether", lang().component(player, "create-nether")).initial(false).build(),
                 DialogInput.bool("end", lang().component(player, "create-end")).initial(false).build(),
                 DialogInput.text("group", lang().component(player, "create-group")).initial(plugin.separateNewFamilies() ? "" : plugin.defaultGroup()).maxLength(32).build(),
-                DialogInput.text("min-y", lang().component(player, "create-min-y")).maxLength(6).build(),
+                DialogInput.text("min_y", lang().component(player, "create-min-y")).maxLength(6).build(),
                 DialogInput.text("height", lang().component(player, "create-height")).maxLength(6).build());
         DialogButton create = new DialogButton(lang().component(player, "create-button"), (p, response) -> {
             // the same option words as /worlds create and the "New world" page (NewWorldForm, 1.21.0)
             NewWorldForm form = new NewWorldForm(text(response.getText("name")), text(response.getText("type")), text(response.getText("generator")),
-                    text(response.getText("generator-id")), text(response.getText("seed")), !Boolean.FALSE.equals(response.getBoolean("structures")),
+                    text(response.getText("generator_id")), text(response.getText("seed")), !Boolean.FALSE.equals(response.getBoolean("structures")),
                     Boolean.TRUE.equals(response.getBoolean("nether")), Boolean.TRUE.equals(response.getBoolean("end")), text(response.getText("group")),
-                    text(response.getText("min-y")), text(response.getText("height")), text(response.getText("biomes")));
+                    text(response.getText("min_y")), text(response.getText("height")), text(response.getText("biomes")));
             String name = form.name();
             if (name.isEmpty()) { lang().send(p, "bad-name", "world", name); return; }
             CreateRequest.Parsed parsed = CreateRequest.parse(name.toLowerCase(Locale.ROOT), form.tokens(), plugin.newGroup(name));
             if (parsed.error() != null) { lang().send(p, parsed.error(), "token", parsed.token()); return; }
             if (!p.hasPermission(WorldsCommand.ADMIN_NODE) || off(p, Features.MANAGEMENT)) return;
             plugin.audit(p, parsed.request().name(), "ATTEMPT " + form.command());
-            actions.create(p, parsed.request());
+            // Folia (1.25.0): the world is written into the data pack on the global thread and made at the next start
+            if (plugin.folia()) plugin.sched().global(() -> plugin.foliaWorlds().create(p, parsed.request(), "worlds"));
+            else actions.create(p, parsed.request());
         });
         plugin.dialogs().open(plugin.owner(), player, new DialogRequest(lang().component(player, "create-title"),
                 List.of(Vystorm.vystorm_core.compat.dialog.DialogBody.plainMessage(lang().component(player, "create-help"), 300)),
@@ -510,7 +520,7 @@ final class Menus implements Listener {
         if (event.getClickedInventory() != plugin.core().compat().inventory().top(event.getView()) || !(event.getWhoClicked() instanceof Player player)) return;
         BiConsumer<Player, ClickType> action = menu.clicks.get(event.getSlot());
         ClickType type = event.getClick();
-        if (action != null) plugin.tasks().now(() -> { if (player.isOnline() && (!menu.selector || selectorAvailable(player))) action.accept(player, type); });
+        if (action != null) plugin.sched().entity(player, () -> { if (player.isOnline() && (!menu.selector || selectorAvailable(player))) action.accept(player, type); });
     }
 
     @EventHandler

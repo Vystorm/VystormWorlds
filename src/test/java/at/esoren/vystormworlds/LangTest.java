@@ -95,8 +95,8 @@ class LangTest {
 
     private static final List<String> LANGUAGES = List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn");
     private static final List<String> SUBS = List.of("menu", "tp", "spawn", "arrival", "favorite", "favorites", "admin", "list", "info", "groups",
-            "create", "import", "load", "unload", "delete", "regen", "clone", "set", "edit", "settings", "setspawn", "link", "generators",
-            "reload", "template", "visit", "leave", "help");
+            "create", "import", "load", "unload", "delete", "regen", "clone", "set", "edit", "settings", "setspawn", "link", "generators", "generator", "height", "pregen", "zones",
+            "reload", "template", "visit", "leave", "help", "move", "instance", "reset");
 
     /**
      * 1.23.1: help, usage and confirm lines told admins to type commands that do not exist (fr
@@ -157,7 +157,7 @@ class LangTest {
         YamlConfiguration config = YamlConfiguration.loadConfiguration(new File("src/main/resources/config.yml"));
         assertTrue(config.getBoolean("autoload"));
         assertEquals("default", config.getString("default-group"));
-        assertEquals(List.of("inventory", "ender-chest", "experience", "health", "hunger", "effects"), config.getStringList("groups.separate"));
+        assertEquals(List.of("inventory", "ender-chest", "experience", "health", "hunger", "effects", "max-health"), config.getStringList("groups.separate"));
         assertEquals(8, config.getInt("teleport.safe-radius"));
         assertEquals("vanilla", config.getString("portals.unlinked"));
         assertTrue(config.getBoolean("delete.backup"));

@@ -13,12 +13,12 @@ import org.bukkit.entity.Player;
 /** Pure renderers shared by the selector, management overview and world editor. */
 final class WorldsPanel {
     static final List<String> TOGGLES = List.of("pvp", "monsters", "animals", "hunger", "fly", "keep-spawn-loaded",
-            "autoload", "hidden", "permission", "remember-position");
+            "autoload", "hidden", "permission", "remember-position", "maintenance", "template", "safe-teleport");
     static final Map<String, List<String>> CHOICES = Map.of(
             "game-mode", List.of("none", "survival", "creative", "adventure", "spectator"),
             "difficulty", List.of("none", "peaceful", "easy", "normal", "hard"),
             "time-lock", WorldSettings.TIME_LOCKS, "weather-lock", WorldSettings.WEATHER_LOCKS,
-            "price-mode", WorldSettings.PRICE_MODES, "reset-seed", List.of("same", "random"));
+            "price-mode", WorldSettings.PRICE_MODES, "reset-seed", List.of("same", "random"), "border-mode", BorderGuard.MODES);
 
     /** @param badges the settings Worlds manages for the world, one line ({@link WorldBadges}, 1.21.0; admin view) */
     record Row(String name, String title, Material icon, String description, String kind, String group,
@@ -141,7 +141,21 @@ final class WorldsPanel {
                     leave(ctx, actions, "selector", "admin-selector", Material.FILLED_MAP, ""),
                     leave(ctx, actions, "config", "admin-config", Material.COMPARATOR, ""));
         }
+        extensions(ctx, panel, o.admin());
         return panel;
+    }
+
+    /** Footer buttons of add-ons (1.26.0, {@link VystormWorldsApi#registerMenuEntry}); each closes the list and opens its own page. */
+    private static void extensions(PanelContext ctx, Panel panel, boolean admin) {
+        for (VystormWorldsApi.MenuEntry e : VystormWorldsApi.menuEntries(ctx.player(), admin)) {
+            panel.footer(Ui.button("ext-" + e.id()).label(e.label()).icon(Ui.item(e.icon() == null ? Material.BOOK : e.icon())).onClick(a -> {
+                a.closeAndThen(player -> {
+                    try { e.open().accept(player); }
+                    catch (RuntimeException failure) { e.owner().getLogger().log(java.util.logging.Level.WARNING, "Menu entry " + e.id() + " failed", failure); }
+                });
+                return Result.ok();
+            }));
+        }
     }
 
     private static void inactiveTab(Ui.Tabs tabs, String id, String label) {

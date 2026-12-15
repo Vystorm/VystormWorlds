@@ -67,6 +67,7 @@ class WorldsCommandsTest {
         when(world.getPlayers()).thenReturn(List.of(occupant));
         try (var worlds = mockStatic(WorldManager.class)) {
             worlds.when(() -> WorldManager.loaded("farm")).thenReturn(world);
+            worlds.when(() -> WorldManager.ensureLoaded(any(), eq("farm"))).thenReturn(world);
             cmd.run(console, "worlds", new String[]{"unload", "farm"});
             verify(plugin.lang()).send(console, "unload-confirm", "label", "worlds", "world", "farm", "players", 1);
             verify(plugin.manager(), never()).unload(anyString());
@@ -95,6 +96,7 @@ class WorldsCommandsTest {
         var world = mock(org.bukkit.World.class);
         try (var worlds = mockStatic(WorldManager.class)) {
             worlds.when(() -> WorldManager.loaded("farm")).thenReturn(world);
+            worlds.when(() -> WorldManager.ensureLoaded(any(), eq("farm"))).thenReturn(world);
             for (boolean ok : List.of(false, true)) {
                 cmd.run(sender, "worlds", new String[]{"tp", "farm", "Lee"});
                 org.mockito.ArgumentCaptor<java.util.function.Consumer<Boolean>> done = org.mockito.ArgumentCaptor.captor();

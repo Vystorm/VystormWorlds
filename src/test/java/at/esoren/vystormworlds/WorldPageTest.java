@@ -65,7 +65,7 @@ class WorldPageTest {
         var doc = PanelTesting.render(WorldPage.render(context("en"), view("rules", true, false, 2, Map.of(), everything(), true), handlers));
         JsonObject tabs = PanelTesting.find(doc, "page-tabs");
         assertEquals("rules", tabs.get("selected").getAsString());
-        for (String key : Properties.KEYS) assertNotNull(PanelTesting.find(doc, "set-" + key), key);
+        for (String key : Properties.KEYS) if (WorldPage.fits(key, "normal")) assertNotNull(PanelTesting.find(doc, "set-" + key), key);
         assertEquals("toggle", PanelTesting.find(doc, "set-pvp").get("type").getAsString());
         assertEquals("select", PanelTesting.find(doc, "set-nether").get("type").getAsString());
         assertEquals("number", PanelTesting.find(doc, "set-border").get("type").getAsString());

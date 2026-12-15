@@ -30,6 +30,7 @@ class ActionsTravelTest {
                 .when(dialogs).confirm(eq(owner), eq(player), any(), any(), any(), any(), any());
         try (var worlds = mockStatic(WorldManager.class); var money = mockStatic(Money.class)) {
             worlds.when(() -> WorldManager.loaded("farm")).thenReturn(world);
+            worlds.when(() -> WorldManager.ensureLoaded(any(), eq("farm"))).thenReturn(world);
             new Actions(plugin).travel(player, target, true);
             assertEquals(1, confirmations.size());
             target.price = 10;

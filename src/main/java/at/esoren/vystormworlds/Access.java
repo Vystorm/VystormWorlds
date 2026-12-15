@@ -2,7 +2,11 @@ package at.esoren.vystormworlds;
 
 /** Who may enter a world: permission, player limit and entry price. Pure rules, checked on every way in. */
 final class Access {
-    enum Result { OK, NOT_LOADED, NO_PERMISSION, FULL, PAY, NO_MONEY, NO_ECONOMY }
+    /** MAINTENANCE (1.25.0): the world is locked; only vystormworlds.maintenance may enter. */
+    enum Result { OK, NOT_LOADED, NO_PERMISSION, FULL, PAY, NO_MONEY, NO_ECONOMY, MAINTENANCE }
+
+    /** Who may enter and stay in a world locked for maintenance. */
+    static final String MAINTENANCE_NODE = "vystormworlds.maintenance";
 
     /** What is known about the player at the moment of entry. */
     record Viewer(boolean bypass, boolean permitted, boolean unlocked, boolean economy, boolean canAfford) {}

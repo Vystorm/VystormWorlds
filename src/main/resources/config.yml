@@ -9,6 +9,34 @@ autoload: true
 # Worlds of other plugins are added hidden and without autoload, so their plugin keeps loading them itself.
 adopt-loaded-worlds: true
 
+zones:
+  # Generator zones (1.24.0): other world generators in parts of a world, for example Vystorm Strata from 30000 blocks on
+  # in the north. Set them up in the menu (/worlds edit WORLD, button "Zones") or with /worlds zones WORLD; they are
+  # stored per world in worlds.yml. They need Paper 1.20.6 or newer (26.4: with Vystorm Core 0.85.4) and a world made with /worlds create: the server's
+  # main world is made by the server itself before this plugin runs. Only new chunks are affected, never existing ones.
+  # Some generators need minutes for their land. Edges this close to the spawn (blocks, 0-20000) are worked out in the
+  # background as soon as the world is loaded; farther ones when a player comes near.
+  prepare-distance: 1500
+  # When the zones of a world that already has land change (1.26.0), the chunks that exist are written down at the
+  # load that applies the change, and new land next to them is joined to them: heights run over smoothly, big
+  # differences get rock steps, seas meet at sea level. The band is made in the background; /worlds zones WORLD shows
+  # the progress. Land that exists is never changed.
+  join-old-land: true
+  # Width of that join in blocks (16-256).
+  join-band: 64
+
+version-join:
+  # A new Minecraft version can make different land than the version that made the land a world already has (1.26.0).
+  # At the first start on a new version, the new vanilla land at the border of the existing land is compared with the
+  # old one (no chunk is generated for that), and only where it differs is new land joined to the old land. The
+  # console says what it found.
+  enabled: true
+  # Middle height difference at the border, in blocks, from which the land counts as changed (a quarter of the border
+  # differing by more than 8 blocks counts too).
+  threshold: 3
+  # Width of the join in blocks (16-256).
+  band: 64
+
 # Title with the world's display name (and its description as subtitle) when a player arrives in another world.
 arrival-title: true
 
@@ -26,10 +54,20 @@ groups:
   new-family: false
   # Separate inventories per world group. false: everything is shared between all worlds (vanilla behaviour).
   enabled: true
-  # What every group keeps for itself: inventory, ender-chest, experience, health, hunger, effects
-  separate: [inventory, ender-chest, experience, health, hunger, effects]
+  # What every group keeps for itself: inventory (with armour and off-hand), ender-chest, experience, health, hunger,
+  # effects and max-health (1.25.0: the base value of the max-health attribute; bonuses of other plugins stay).
+  # Check a swap on this server with /worlds groups selftest.
+  separate: [inventory, ender-chest, experience, health, hunger, effects, max-health]
   # Short action bar note when a player's inventory was switched to another group.
   notify: true
+  # Game mode profiles (1.26.0): inside a group, creative, adventure and spectator keep their own inventory and
+  # stats; survival uses the group's. false: one state per group whatever the game mode (as before).
+  # On for new servers; a config.yml from before 1.26.0 without this line keeps one state per group.
+  game-mode-profiles: true
+  # How many earlier states per player and group are kept when a group file is rewritten (0-50, 0 = none). Admins
+  # put one back from the menu (World groups, Restore a player) or with /worlds groups restore PLAYER.
+  snapshots: 5
+  # Group files are written only when a player leaves a group: players who never leave the default group have none.
 
 teleport:
   safe-spot:
@@ -37,6 +75,10 @@ teleport:
     enabled: true
   # Search radius in blocks for a safe spot around the target (0-32).
   safe-radius: 8
+  # 1.26.0: after hitting or being hit by another player, no selector, /worlds tp or /worlds spawn teleport for this
+  # many seconds (0 = off). Per world: teleport-warmup and teleport-cooldown (seconds, default 0). Permission
+  # vystormworlds.bypass.teleport-delay skips all three.
+  combat-block-seconds: 10
   # Left-click in the selector returns players to where they left a world; right-click always goes to the spawn.
   return-to-last-position: true
 
@@ -89,6 +131,17 @@ border:
   # plugin leaves every world border as it is, and no border event starts.
   enabled: true
 
+border-guard:
+  # Keeps players inside world borders (1.26.0). The vanilla border only stops walking; this also moves teleports,
+  # end gateways and portal exits that end outside to just inside, stops ender pearls and chorus fruit that would land
+  # outside, and brings back everyone who still got out (elytra, boats, horses, striders, riptide, sit plugins) -
+  # taken off their mount. How they come back is per world: /worlds set WORLD border-mode push|mirror|wrap (push: just
+  # inside; mirror: as far inside as they were outside; wrap: in at the opposite side, on the ground). Permission
+  # vystormworlds.border.bypass leaves a player alone. false: only the vanilla border.
+  enabled: true
+  # A few sparks show the border to players closer than 6 blocks (only they see them).
+  particles: true
+
 border-events:
   # World border editor: per world set the border size (/worlds set WORLD border 2000, "off" = untouched), its centre
   # (border-center: spawn or "X Z") and a shrinking event schedule (border-event: "daily 20:00", "weekly sat 18:00",
@@ -125,6 +178,92 @@ templates:
   # Visit-world templates (/worlds template, /worlds visit). false: both commands are refused; saved templates and
   # their worlds stay, and players already on a visit can still leave or are returned when their time is up.
   enabled: true
+
+idle-unload:
+  # Worlds nobody is in are saved and unloaded after some minutes (1.26.0) and load again by themselves as soon as
+  # someone travels there (selector, /worlds tp, portals, respawn, other plugins through the API). Never unloaded: the
+  # main world and the server's own worlds, worlds with keep-spawn-loaded true (the way to keep a world always
+  # loaded), worlds with a running pregeneration, instances, templates in edit mode and respawn worlds of other worlds.
+  # false: worlds stay loaded until an admin unloads them.
+  enabled: true
+  # Minutes a world must be empty before it unloads (1-1440).
+  minutes: 15
+  # At most this many managed worlds loaded at once: above it the longest-unused empty worlds unload first, without
+  # waiting for the minutes above. 0 = no cap.
+  max-loaded: 0
+
+instances:
+  # Template worlds and instances (1.26.0). Mark a world as template with /worlds set WORLD template true (or the
+  # world page, tab Copies): the server no longer saves it and nobody changes its blocks, until an admin turns on
+  # edit mode (/worlds instance edit WORLD on; off saves it once). /worlds instance TEMPLATE [NAME] copies it into a
+  # temporary world (in the background); /worlds reset WORLD [TEMPLATE] puts a world back to its template (the old
+  # folder goes to backups first). Other plugins (arenas, minigames) use the API.
+  # false: no instance or reset is made; templates stay read-only, running instances keep running.
+  enabled: true
+  # Seconds an instance stays after its last player left; then it is deleted without a backup (0-3600).
+  empty-delete-seconds: 60
+  # Minutes after which an instance closes even with players inside (they go to the main spawn); 0 = no limit.
+  max-minutes: 0
+  # How many instances may exist at the same time (1-500).
+  max-count: 20
+
+deep-height:
+  # After /worlds height WORLD extend-down (1.25.0) the overworld reaches deeper than its old bottom.
+  # drain-lava: new vanilla chunks get open deep caves with lava only near the new bottom (false: as the server makes them).
+  drain-lava: true
+  # own-underground-new: new chunks of generators that still end at the old bottom (plugin generators, the cave preset)
+  # get Worlds' own underground below it, like the old chunks. false: nothing is added below such chunks.
+  own-underground-new: true
+
+pregen:
+  # Worlds' own pregenerator (1.25.0): /worlds pregen WORLD [RADIUS] or the button on the world page. No Chunky needed.
+  # default-radius: blocks around the spawn when no radius is given.
+  default-radius: 1000
+  # target-mspt: above this many milliseconds per tick it slows down (50 = one full tick).
+  target-mspt: 40
+  # max-in-flight: chunks loaded at the same time on Paper.
+  max-in-flight: 32
+  # sync-ms-per-tick: on Spigot (no asynchronous chunk loading) at most this many ms of chunk work per tick.
+  sync-ms-per-tick: 8
+  # console-every-seconds: a progress line in the console this often.
+  console-every-seconds: 30
+  # max-chunks-per-second: speed cap for the chunks a job asks for; 0 = no cap. Also /worlds pregen speed N.
+  max-chunks-per-second: 0
+  # bossbar: progress as a boss bar for the player who started the job and admins who turned it on
+  # (/worlds pregen bar on|off). false = the action bar of the starter only.
+  bossbar: true
+  # history: one line per finished or cancelled job in plugins/VystormWorlds/pregen/history.log
+  # (/worlds pregen history).
+  history: true
+  # settle-seconds: keep each chunk loaded this many seconds after it is made before it may unload (0 = unload at
+  # once). Higher values let the server finish lighting and neighbours first, but keep more chunks in memory.
+  settle-seconds: 0
+  governor:
+    # When jobs pause or slow down by themselves. Joins and quits are checked at once.
+    # max-players: pause while more than this many players are online; -1 = no limit.
+    max-players: -1
+    # only-when-empty: run only while nobody is online.
+    only-when-empty: false
+    # pause-mspt: pause above this many milliseconds per tick; go on below pause-mspt minus mspt-hysteresis.
+    # (Between target-mspt and pause-mspt the job only slows down.)
+    pause-mspt: 55
+    # mspt-hysteresis: how far below pause-mspt it must get before the job goes on.
+    mspt-hysteresis: 10
+    # min-free-heap-percent: pause while less memory than this is free; go on above it plus heap-hysteresis.
+    # Above 70 % used it already makes fewer chunks at once (memory brake).
+    min-free-heap-percent: 10
+    # heap-hysteresis: how much more than min-free-heap-percent must be free before the job goes on.
+    heap-hysteresis: 10
+    # max-loaded-chunks: with more chunks loaded on the whole server, one chunk at a time until they unload; 0 = off.
+    max-loaded-chunks: 30000
+    # hours: run only in these hours of the server's clock, e.g. "22-6" or "1-5,13-14"; "" = always.
+    hours: ""
+  on-done:
+    # message: tell the player who started a job when it is done.
+    message: true
+    # commands: console commands when a job is done; {world} {id} {chunks} {new} {failed} {seconds} are filled in.
+    # Example: - "say Pregeneration of {world} is done ({chunks} chunks)"
+    commands: []
 
 build-height:
   # Custom build height for new worlds (min-y/height in /worlds create and the create dialog). false: such worlds

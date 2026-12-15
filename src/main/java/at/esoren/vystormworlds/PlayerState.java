@@ -11,10 +11,12 @@ import java.util.Set;
  */
 record PlayerState(String group, long savedAt, Set<Part> parts, String inventory, int heldSlot, String enderChest,
                    int level, float progress, int totalExperience, double health, int food, float saturation, float exhaustion,
-                   List<Effect> effects) {
+                   List<Effect> effects, double maxHealth) {
 
     enum Part {
-        INVENTORY, ENDER_CHEST, EXPERIENCE, HEALTH, HUNGER, EFFECTS;
+        INVENTORY, ENDER_CHEST, EXPERIENCE, HEALTH, HUNGER, EFFECTS,
+        /** 1.25.0: the base value of the max-health attribute (modifiers of other plugins are left alone). */
+        MAX_HEALTH;
 
         String id() { return name().toLowerCase(Locale.ROOT).replace('_', '-'); }
 
@@ -32,6 +34,13 @@ record PlayerState(String group, long savedAt, Set<Part> parts, String inventory
         inventory = inventory == null ? "" : inventory;
         enderChest = enderChest == null ? "" : enderChest;
         effects = effects == null ? List.of() : List.copyOf(effects);
+        maxHealth = Double.isFinite(maxHealth) && maxHealth > 0 ? maxHealth : 0;
+    }
+
+    /** A state without a max-health base value (0 = not known: the attribute's default is used). */
+    PlayerState(String group, long savedAt, Set<Part> parts, String inventory, int heldSlot, String enderChest,
+                int level, float progress, int totalExperience, double health, int food, float saturation, float exhaustion, List<Effect> effects) {
+        this(group, savedAt, parts, inventory, heldSlot, enderChest, level, progress, totalExperience, health, food, saturation, exhaustion, effects, 0);
     }
 
     /** What a player gets on the first visit to a group: nothing in the inventory, full health and food. */
@@ -49,7 +58,7 @@ record PlayerState(String group, long savedAt, Set<Part> parts, String inventory
         return new PlayerState(group, savedAt, combined, inv.inventory, inv.heldSlot,
                 has(Part.ENDER_CHEST) ? enderChest : previous.enderChest, xp.level, xp.progress, xp.totalExperience,
                 has(Part.HEALTH) ? health : previous.health, hunger.food, hunger.saturation, hunger.exhaustion,
-                has(Part.EFFECTS) ? effects : previous.effects);
+                has(Part.EFFECTS) ? effects : previous.effects, has(Part.MAX_HEALTH) ? maxHealth : previous.maxHealth);
     }
 
     boolean has(Part part) { return parts.contains(part); }

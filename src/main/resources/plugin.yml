@@ -2,6 +2,10 @@ name: VystormWorlds
 version: '${version}'
 main: at.esoren.vystormworlds.WorldsPlugin
 api-version: '1.20.6'
+# 1.26.0: before the server's worlds, so "generator: VystormWorlds" in bukkit.yml gives them generator zones
+load: STARTUP
+# Folia: generator zones and /worlds pregen only (tested on Folia 26.3); everything that needs one main thread is off there
+folia-supported: true
 author: Esoren
 depend: [vystorm_core]
 softdepend: [Vault, VaultUnlocked, VystormPortals]
@@ -16,12 +20,70 @@ permissions:
     default: op
     children:
       vystormworlds.use: true
+      vystormworlds.set.*: true
   vystormworlds.bypass:
     description: Enter every world regardless of entry permission, player limit and price.
     default: op
   vystormworlds.bypass.gamemode:
     description: Keep your game mode when entering a world with a fixed game mode.
     default: op
+  vystormworlds.groups.bypass:
+    description: Keep one inventory in every inventory group (no swap when changing groups). Not given to ops by default.
+    default: false
+  vystormworlds.bypass.teleport-delay:
+    description: No teleport warmup, cooldown or combat block.
+    default: op
+  vystormworlds.border.bypass:
+    description: Leave world borders freely (Vystorm Worlds does not bring you back inside). Not given to ops by default.
+    default: false
+  vystormworlds.maintenance:
+    description: Enter and stay in worlds that are locked for maintenance (world property maintenance).
+    default: op
   vystormworlds.enter.*:
     description: Enter every world that requires an entry permission (vystormworlds.enter.WORLD).
     default: op
+  vystormworlds.set.*:
+    description: Change every world setting (/worlds set, world page). Take single ones away with vystormworlds.set.SETTING false.
+    default: op
+    children:
+      vystormworlds.set.display-name: true
+      vystormworlds.set.description: true
+      vystormworlds.set.icon: true
+      vystormworlds.set.game-mode: true
+      vystormworlds.set.difficulty: true
+      vystormworlds.set.pvp: true
+      vystormworlds.set.monsters: true
+      vystormworlds.set.animals: true
+      vystormworlds.set.hunger: true
+      vystormworlds.set.fly: true
+      vystormworlds.set.keep-spawn-loaded: true
+      vystormworlds.set.autoload: true
+      vystormworlds.set.hidden: true
+      vystormworlds.set.time-lock: true
+      vystormworlds.set.weather-lock: true
+      vystormworlds.set.respawn-world: true
+      vystormworlds.set.permission: true
+      vystormworlds.set.price: true
+      vystormworlds.set.price-mode: true
+      vystormworlds.set.player-limit: true
+      vystormworlds.set.group: true
+      vystormworlds.set.nether: true
+      vystormworlds.set.end: true
+      vystormworlds.set.remember-position: true
+      vystormworlds.set.reset: true
+      vystormworlds.set.reset-seed: true
+      vystormworlds.set.border: true
+      vystormworlds.set.border-center: true
+      vystormworlds.set.border-event: true
+      vystormworlds.set.border-mode: true
+      vystormworlds.set.maintenance: true
+      vystormworlds.set.template: true
+      vystormworlds.set.portal-ratio: true
+      vystormworlds.set.portal-search: true
+      vystormworlds.set.end-exit: true
+      vystormworlds.set.dragon-respawn: true
+      vystormworlds.set.safe-teleport: true
+      vystormworlds.set.teleport-warmup: true
+      vystormworlds.set.teleport-cooldown: true
+      vystormworlds.set.mob-allow: true
+      vystormworlds.set.spawn-reasons: true

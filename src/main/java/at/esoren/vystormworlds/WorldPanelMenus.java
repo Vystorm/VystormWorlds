@@ -24,7 +24,7 @@ import org.bukkit.entity.Player;
 /** Optional Core adapter, constructed only inside the PANELS capability guard. Server thread only. */
 final class WorldPanelMenus implements WorldsPanel.Actions {
     /** Panel names (Core ids {@code vystormworlds:<name>}); the world page keeps its 1.14.0 name. */
-    static final String PAGE = "world-settings", CREATE = "worlds-create", IMPORT = "worlds-import", TEMPLATES = "worlds-templates", GROUPS = "worlds-groups";
+    static final String PAGE = "world-settings", CREATE = "worlds-create", IMPORT = "worlds-import", TEMPLATES = "worlds-templates", GROUPS = "worlds-groups", ZONES = "worlds-zones";
     private static final int PAGE_SIZE = 9;
     private final FullMode plugin;
     private final Menus menus;
@@ -79,8 +79,12 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
             panels.register(GROUPS, PanelSpec.builder(plugin.lang().ref("page-groups"))
                     .access(p -> allowed(p, true)).render(this::groups)
                     .fallback(p -> menus.chests().groups(p)).build());
+            panels.register(ZONES, withChest(PanelSpec.builder(plugin.lang().ref("zone-open-menu"))
+                    .access(p -> allowed(p, true) && menus.worldMenu().may(p, "zones")).render(this::zones),
+                    (p, arg, ctx) -> menus.chests().zones().open(p, arg.isBlank() ? editing.getOrDefault(p.getUniqueId(), "") : arg),
+                    p -> menus.chests().zones().open(p, editing.getOrDefault(p.getUniqueId(), ""))).build());
         } catch (RuntimeException failure) {
-            for (String name : List.of("worlds", "worlds-admin", PAGE, "worlds-visit", CREATE, IMPORT, TEMPLATES, GROUPS)) {
+            for (String name : List.of("worlds", "worlds-admin", PAGE, "worlds-visit", CREATE, IMPORT, TEMPLATES, GROUPS, ZONES)) {
                 try { panels.unregister(name); } catch (RuntimeException ignored) { }
             }
             throw failure;
@@ -104,6 +108,11 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
     boolean openWorld(Player player, String world) {
         editing.put(player.getUniqueId(), world);
         return open(player, "world-settings", world);
+    }
+
+    boolean openZones(Player player, String world) {
+        editing.put(player.getUniqueId(), world);
+        return open(player, ZONES, world);
     }
 
     private boolean open(Player player, String name, String arg) {
@@ -217,6 +226,12 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
         Map<String, String> values = new HashMap<>();
         for (String key : Properties.KEYS) values.put(key, Properties.get(w, key));
         values.put("backup-policy", plugin.backupPolicy());
+        values.put("instance-of", w.instanceOf);
+        values.put("temporary", Boolean.toString(w.temporary));
+        if (plugin.instances() != null) {
+            values.put("instances", String.join(", ", plugin.instances().of(w.name)));
+            values.put("template-edit", Boolean.toString(plugin.instances().editing(w.name)));
+        }
         Map<String, String> pending = WorldMenu.pending(ctx.session().get(WorldPage.PENDING_KEY));
         World world = WorldManager.loaded(w.name);
         Menus.Picks picks = menus.picks();
@@ -300,6 +315,12 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
                             () -> menus.world(p, world), q -> worldMenu().may(q, "send")));
                     yield Result.ok();
                 }
+                case "move" -> {
+                    Result refused = worldMenu().refuse(player, "send");
+                    if (refused != null) yield refused;
+                    a.closeAndThen(p -> menus.chests().moveDialog(p, world));
+                    yield Result.ok();
+                }
                 case "load" -> worldMenu().load(player, world);
                 case "unload" -> worldMenu().unload(player, world);
                 case "game-rules" -> {
@@ -340,15 +361,76 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
                     yield r;
                 }
                 case "templates" -> { a.closeAndThen(menus::templates); yield Result.ok(); }
+                case "instance-new" -> worldMenu().instanceNew(player, world);
+                case "instance-edit-on" -> worldMenu().instanceEdit(player, world, true);
+                case "instance-edit-off" -> worldMenu().instanceEdit(player, world, false);
+                case "reset-template" -> worldMenu().resetTemplate(player, world);
+                case "zones" -> { a.closeAndThen(p -> menus.zones(p, world)); yield Result.ok(); }
+                case "generator" -> { a.closeAndThen(p -> plugin.generatorSwitch().menu(p, world)); yield Result.ok(); }
+                case "pregen" -> { a.closeAndThen(p -> plugin.pregen().menu(p, world)); yield Result.ok(); }
                 default -> denied(player);
             };
-            if (!List.of("back", "go", "send", "game-rules", "dialog", "templates", "delete", "center-pick", "spawn-pick").contains(op)) a.refresh();
+            if (!List.of("back", "go", "send", "game-rules", "dialog", "templates", "zones", "generator", "pregen", "delete", "center-pick", "spawn-pick").contains(op)) a.refresh();
             return result;
         }
 
         private Result pick(PanelAction a, String entry, java.util.function.Supplier<Result> start) {
             Result refused = worldMenu().refuse(a.player(), entry);
             return refused != null ? refused : start.get();
+        }
+    }
+
+    private Panel zones(PanelContext ctx) {
+        Player player = ctx.player();
+        String name = ctx.arg().isBlank() ? editing.getOrDefault(player.getUniqueId(), "") : ctx.arg();
+        ZoneView view = worldMenu().zones(player, name);
+        if (view == null) return Panel.page(ctx.text("section-title")).child(Ui.text(ctx.text("world-changed", "world", name)).id("missing-world"));
+        return ZonePages.render(ctx, view, ctx.session().get(ZonePages.FORM_KEY) instanceof ZoneForm f ? f : null,
+                ctx.session().get(ZonePages.TAB_KEY) instanceof String s ? s : "list", new ZoneHandlers(view.world()));
+    }
+
+    private final class ZoneHandlers implements ZonePages.Handlers {
+        private final String world;
+
+        ZoneHandlers(String world) { this.world = world; }
+
+        private void form(PanelAction a, ZoneForm form) { a.session().put(ZonePages.FORM_KEY, form == null ? "" : form); }
+
+        @Override public Result change(PanelAction a, List<String> words, at.esoren.vystormworlds.zones.Zone seen) {
+            Result result = worldMenu().changeZones(a.player(), world, words, seen);
+            if (result.success()) form(a, null);
+            a.refresh();
+            return result;
+        }
+
+        @Override public Result tab(PanelAction a, String tab) {
+            if (ZonePages.TABS.contains(tab)) a.session().put(ZonePages.TAB_KEY, tab);
+            return Result.ok();
+        }
+
+        @Override public Result edit(PanelAction a, ZoneForm form) {
+            form(a, form);
+            a.refresh();
+            return Result.ok();
+        }
+
+        @Override public Result save(PanelAction a, Map<String, Object> values) {
+            if (!(a.session().get(ZonePages.FORM_KEY) instanceof ZoneForm open)) { a.refresh(); return Result.ok(); }
+            ZoneForm filled = open.with(values);
+            form(a, filled);
+            String problem = filled.problem();
+            return problem != null ? Result.error(plugin.lang().plain(a.player(), problem)) : change(a, filled.words(), filled.seen());
+        }
+
+        @Override public Result reload(PanelAction a) {
+            Result result = worldMenu().reloadZones(a.player(), world);
+            a.refresh();
+            return result;
+        }
+
+        @Override public Result back(PanelAction a) {
+            a.closeAndThen(p -> menus.world(p, world));
+            return Result.ok();
         }
     }
 
@@ -366,7 +448,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
     private Panel newWorld(PanelContext ctx) {
         NewWorldForm form = ctx.session().get(FORM) instanceof NewWorldForm f ? f : NewWorldForm.defaults(plugin.separateNewFamilies() ? "" : plugin.defaultGroup());
         List<AdminPages.Choice> generators = plugin.manager().generators().choices().stream()
-                .map(c -> new AdminPages.Choice(c.value(), ctx.text(c.preset() ? "generator-preset" : "generator-plugin", "name", c.label()))).toList();
+                .map(c -> new AdminPages.Choice(c.value(), ctx.text(c.preset() ? "generator-preset" : "generator-plugin", "name", c.label(key -> ctx.text(key))))).toList();
         boolean heights = Features.on(plugin.owner().getConfig(), Features.BUILD_HEIGHT) && plugin.manager().paths().customHeights();
         return AdminPages.newWorld(ctx, form, worldMenu().check(form), generators, heights, pageHandlers);
     }
@@ -376,7 +458,7 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
                 .map(c -> new AdminPages.Folder(c.name(), c.kind().id(), c.legacy())).toList();
         String type = ctx.session().get(IMPORT_TYPE) instanceof String s ? s : "detected";
         String group = ctx.session().get(IMPORT_GROUP) instanceof String s ? s : plugin.defaultGroup();
-        return AdminPages.imports(ctx, folders, type, group, pageHandlers);
+        return AdminPages.imports(ctx, folders, type, group, plugin.migration().summary(), pageHandlers);
     }
 
     private Panel templates(PanelContext ctx) {
@@ -387,14 +469,47 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
     }
 
     private Panel groups(PanelContext ctx) {
+        List<String> players = new ArrayList<>();
+        for (Player p : plugin.owner().getServer().getOnlinePlayers()) players.add(p.getName());
+        // 1.26.0: offline players with earlier states too; what is put back for them waits for their next join
+        for (String name : offlineWithSnapshots(40)) if (players.stream().noneMatch(name::equalsIgnoreCase)) players.add(name);
+        players.sort(String.CASE_INSENSITIVE_ORDER);
+        String chosen = ctx.session().get(SNAP_PLAYER) instanceof String s ? s : "";
+        org.bukkit.OfflinePlayer target = chosen.isEmpty() || plugin.commands() == null ? null : plugin.commands().known(chosen);
+        List<AdminPages.Snapshot> snapshots = new ArrayList<>();
+        if (target != null) for (StateStore.Snapshot s : plugin.stateStore().snapshots(target.getUniqueId()))
+            snapshots.add(new AdminPages.Snapshot(s.id(), s.group(), WorldsCommand.snapshotTime(s.savedAt())));
         return AdminPages.groups(ctx, PageChests.groupMap(plugin), plugin.owner().getConfig().getBoolean("groups.enabled", true),
-                String.join(", ", plugin.owner().getConfig().getStringList("groups.separate")), pageHandlers);
+                String.join(", ", plugin.owner().getConfig().getStringList("groups.separate")), players, target == null ? "" : target.getName(), snapshots, pageHandlers);
+    }
+
+    private static final String SNAP_PLAYER = "snap-player";
+
+    /** Names of offline players who have earlier group states, the most recently changed first (at most {@code limit}). */
+    private List<String> offlineWithSnapshots(int limit) {
+        java.nio.file.Path groups = plugin.owner().getDataFolder().toPath().resolve("groups");
+        if (!java.nio.file.Files.isDirectory(groups)) return List.of();
+        List<java.nio.file.Path> dirs;
+        try (var list = java.nio.file.Files.list(groups)) {
+            dirs = list.filter(p -> java.nio.file.Files.isDirectory(p.resolve("snapshots"))).sorted(java.util.Comparator.comparingLong((java.nio.file.Path p) -> {
+                try { return java.nio.file.Files.getLastModifiedTime(p).toMillis(); } catch (java.io.IOException e) { return 0L; }
+            }).reversed()).toList();
+        } catch (java.io.IOException failure) { return List.of(); }
+        List<String> names = new ArrayList<>();
+        for (java.nio.file.Path dir : dirs) {
+            if (names.size() >= limit) break;
+            java.util.UUID id;
+            try { id = java.util.UUID.fromString(dir.getFileName().toString()); } catch (IllegalArgumentException notPlayer) { continue; }
+            org.bukkit.OfflinePlayer p = plugin.owner().getServer().getOfflinePlayer(id);
+            if (!p.isOnline() && p.getName() != null) names.add(p.getName());
+        }
+        return names;
     }
 
     private final AdminPages.Handlers pageHandlers = new AdminPages.Handlers() {
         @Override public Result form(PanelAction a, String field, Object value) {
             switch (field) {
-                case IMPORT_TYPE, IMPORT_GROUP -> a.session().put(field, String.valueOf(value));
+                case IMPORT_TYPE, IMPORT_GROUP, SNAP_PLAYER -> a.session().put(field, String.valueOf(value));
                 default -> {
                     NewWorldForm form = a.session().get(FORM) instanceof NewWorldForm f ? f : NewWorldForm.defaults(plugin.separateNewFamilies() ? "" : plugin.defaultGroup());
                     a.session().put(FORM, form.with(Map.of(field, value)));
@@ -438,6 +553,14 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
                     a.refresh();
                     return result;
                 }
+                case "mv-check" -> { a.closeAndThen(p -> plugin.migration().check(p)); return Result.ok(); }
+                case "snap-restore" -> {
+                    String[] parts = arg.split(" ", 2);
+                    if (parts.length != 2 || !player.hasPermission(WorldsCommand.ADMIN_NODE)) return denied(player);
+                    if (plugin.commands() != null) plugin.commands().run(player, "worlds", new String[] {"groups", "restore", parts[0], parts[1]});
+                    return Result.ok(plugin.lang().plain(player, "menu-ran", "command", "/worlds groups restore " + parts[0] + " " + parts[1]));
+                }
+                case "mv-apply" -> { a.closeAndThen(p -> plugin.migration().apply(p)); return Result.ok(); }
                 case "duration" -> { a.closeAndThen(p -> menus.chests().templateDuration(p, arg)); return Result.ok(); }
                 case "retire" -> { a.closeAndThen(p -> worldMenu().template(p, "retire", arg)); return Result.ok(); }
                 case "open", "close" -> {

@@ -49,6 +49,14 @@ final class WorldSettings {
     String gameMode = "";
     String difficulty = "";
     boolean pvp = true, monsters = true, animals = true, hunger = true, fly, keepSpawnLoaded;
+    /**
+     * 1.26.0: teleports into this world search a safe spot (false = exactly on the target, e.g. the stored spawn);
+     * seconds of warmup and cooldown for teleports players start here; which mobs may spawn ("" = all) and for which
+     * spawn reasons the mob rules count ("" = natural spawning as before).
+     */
+    boolean safeTeleport = true;
+    int teleportWarmup, teleportCooldown;
+    String mobAllow = "", spawnReasons = "";
     String timeLock = "off";
     String weatherLock = "off";
     String respawnWorld = "";
@@ -63,11 +71,35 @@ final class WorldSettings {
     /** Automatic reset schedule ({@link ResetSchedule}), "off" = none; seed for it: "same" or "random". */
     String reset = "off", resetSeed = "same";
     boolean resetMaintenance;
+    /** Locked for maintenance (1.25.0): only players with vystormworlds.maintenance may enter or stay. */
+    boolean maintenance;
+    /**
+     * 1.26.0 template worlds: a read-only master (no saving, no block changes outside admin edit mode) that instances
+     * and resets are copied from. {@code instanceOf}: the template a world was copied from ({@code /worlds reset} goes
+     * back to it); {@code temporary}: an instance that is deleted when it is empty or its time is up.
+     */
+    boolean template, temporary;
+    String instanceOf = "";
+    /** 1.26.0: the plugin that manages this world (instances of Arena/Minigames); Worlds leaves its life cycle to it. */
+    String managedBy = "";
     /** World border size in blocks (0 = leave the border alone), its centre ("spawn" or "x z") and the shrinking event schedule. */
     int border;
     String borderCenter = "spawn", borderEvent = "off";
+    /**
+     * 1.26.0, on an overworld: blocks in it per block of its nether (vanilla 8) and how far the server looks for an
+     * existing exit portal (0 = vanilla). Several overworlds may share one nether or end; each keeps its own ratio.
+     */
+    double portalRatio = 8;
+    /** 1.26.0, on an end: minutes until a killed dragon comes back (0 = never) and where the exit portal leads ("" = as before). */
+    int dragonRespawn;
+    String endExit = "";
+    int portalSearch;
+    /** 1.26.0: how players who got outside the border come back: push, mirror or wrap ({@link BorderGuard}). */
+    String borderMode = "push";
     /** Custom build height (data pack dimension type); null = vanilla height. Only set when the world is created. */
     Integer minY, height;
+    /** Other generators in parts of this world; empty for almost every world. */
+    at.esoren.vystormworlds.zones.ZoneSet zones = at.esoren.vystormworlds.zones.ZoneSet.NONE;
     final List<String> problems = new ArrayList<>();
 
     WorldSettings(String name) {
@@ -77,6 +109,15 @@ final class WorldSettings {
 
     /** Worlds with a custom build height are created by the server from the Vystorm Worlds data pack. */
     boolean customHeight() { return minY != null && height != null; }
+
+    /**
+     * 1.25.0 (Folia): a world with the vanilla height that the server makes from the Vystorm Worlds data pack while it
+     * starts ({@code vystormworlds:<name>}), because Folia cannot create worlds while it runs.
+     */
+    boolean datapack;
+
+    /** Whether the server makes this world from the Vystorm Worlds data pack (custom height or {@link #datapack}). */
+    boolean packWorld() { return customHeight() || datapack; }
 
     static boolean validName(String name) { return name != null && NAME.matcher(name).matches(); }
 
@@ -109,6 +150,11 @@ final class WorldSettings {
         s.set("hunger", hunger);
         s.set("fly", fly);
         s.set("keep-spawn-loaded", keepSpawnLoaded);
+        s.set("teleport.safe", safeTeleport ? null : false);
+        s.set("teleport.warmup", teleportWarmup > 0 ? teleportWarmup : null);
+        s.set("teleport.cooldown", teleportCooldown > 0 ? teleportCooldown : null);
+        s.set("mobs.allow", mobAllow.isEmpty() ? null : mobAllow);
+        s.set("mobs.spawn-reasons", spawnReasons.isEmpty() ? null : spawnReasons);
         s.set("time-lock", timeLock);
         s.set("weather-lock", weatherLock);
         s.set("respawn-world", respawnWorld);
@@ -121,14 +167,26 @@ final class WorldSettings {
         s.set("links.end-disabled", endDisabled ? true : null);
         s.set("links.nether", nether);
         s.set("links.end", end);
+        s.set("links.ratio", portalRatio == 8 ? null : portalRatio);
+        s.set("links.search-radius", portalSearch > 0 ? portalSearch : null);
+        s.set("end.dragon-respawn", dragonRespawn > 0 ? dragonRespawn : null);
+        s.set("end.exit", endExit.isEmpty() ? null : endExit);
         s.set("remember-position", rememberPosition);
+        s.set("maintenance", maintenance ? true : null);
+        s.set("template", template ? true : null);
+        s.set("instance.of", instanceOf.isEmpty() ? null : instanceOf);
+        s.set("instance.temporary", temporary ? true : null);
+        s.set("managed-by", managedBy.isEmpty() ? null : managedBy);
         s.set("reset.maintenance-window", resetMaintenance ? true : null);
         s.set("reset.schedule", reset.equals("off") ? null : reset);
         s.set("reset.seed", reset.equals("off") ? null : resetSeed);
         s.set("border.size", border > 0 ? border : null);
         s.set("border.center", border > 0 && !borderCenter.equals("spawn") ? borderCenter : null);
         s.set("border.event", border > 0 && !borderEvent.equals("off") ? borderEvent : null);
+        s.set("border.mode", border > 0 && !borderMode.equals("push") ? borderMode : null);
         s.set("build-height", null);
+        s.set("datapack", datapack ? true : null);
+        zones.write(s);
         if (customHeight()) { s.set("build-height.min-y", minY); s.set("build-height.height", height); }
     }
 
@@ -138,7 +196,7 @@ final class WorldSettings {
         for (String key : List.of("entry", "links", "border", "build-height", "reset"))
             if (s.contains(key) && !s.isConfigurationSection(key)) w.problems.add(key + ": expected a mapping");
         for (String key : List.of("structures", "autoload", "server-world", "hidden", "pvp", "monsters", "animals",
-                "hunger", "fly", "keep-spawn-loaded", "entry.permission", "remember-position", "links.nether-disabled", "links.end-disabled", "reset.maintenance-window"))
+                "hunger", "fly", "keep-spawn-loaded", "entry.permission", "remember-position", "links.nether-disabled", "links.end-disabled", "reset.maintenance-window", "maintenance", "template", "instance.temporary", "datapack"))
             if (s.contains(key) && !s.isBoolean(key)) w.problems.add(key + ": expected true or false");
         for (String key : List.of("entry.player-limit", "border.size"))
             if (s.contains(key) && !s.isInt(key)) w.problems.add(key + ": expected an integer");
@@ -161,10 +219,12 @@ final class WorldSettings {
             w.problems.add("generator: " + bad.getMessage());
         }
         w.biomeProvider = s.getString("biome-provider", "");
+        w.zones = at.esoren.vystormworlds.zones.ZoneSet.read(s, w.problems);
         w.structures = s.getBoolean("structures", true);
         w.autoload = s.getBoolean("autoload", true);
         w.serverWorld = s.getBoolean("server-world", false);
         w.hidden = s.getBoolean("hidden", false);
+        w.datapack = s.getBoolean("datapack", false);
         try { w.spawn = Spawn.parse(s.getString("spawn", "")); } catch (RuntimeException bad) { w.problems.add("spawn: " + s.getString("spawn")); }
         w.gameMode = choice(w, "game-mode", s.getString("game-mode", ""), GAME_MODES, "");
         w.difficulty = choice(w, "difficulty", s.getString("difficulty", ""), DIFFICULTIES, "");
@@ -174,6 +234,14 @@ final class WorldSettings {
         w.hunger = s.getBoolean("hunger", true);
         w.fly = s.getBoolean("fly", false);
         w.keepSpawnLoaded = s.getBoolean("keep-spawn-loaded", false);
+        w.safeTeleport = s.getBoolean("teleport.safe", true);
+        int warmup = s.getInt("teleport.warmup", 0), cooldown = s.getInt("teleport.cooldown", 0);
+        if (warmup < 0 || warmup > 600) w.problems.add("teleport.warmup: " + warmup); else w.teleportWarmup = warmup;
+        if (cooldown < 0 || cooldown > 86400) w.problems.add("teleport.cooldown: " + cooldown); else w.teleportCooldown = cooldown;
+        String allow = Properties.mobList(s.getString("mobs.allow", ""));
+        if (allow == null) w.problems.add("mobs.allow: " + s.getString("mobs.allow")); else w.mobAllow = allow;
+        String reasons = Properties.reasonList(s.getString("mobs.spawn-reasons", ""));
+        if (reasons == null) w.problems.add("mobs.spawn-reasons: " + s.getString("mobs.spawn-reasons")); else w.spawnReasons = reasons;
         w.timeLock = timeLock(w, s.getString("time-lock", "off"));
         w.weatherLock = choice(w, "weather-lock", s.getString("weather-lock", "off"), WEATHER_LOCKS, "off");
         w.respawnWorld = s.getString("respawn-world", "");
@@ -191,7 +259,20 @@ final class WorldSettings {
         w.endDisabled = s.getBoolean("links.end-disabled");
         w.nether = s.getString("links.nether", "");
         w.end = s.getString("links.end", "");
+        double ratio = s.getDouble("links.ratio", 8);
+        if (!(ratio >= Properties.MIN_RATIO && ratio <= Properties.MAX_RATIO)) w.problems.add("links.ratio: " + s.get("links.ratio")); else w.portalRatio = ratio;
+        int dragon = s.getInt("end.dragon-respawn", 0);
+        if (dragon < 0 || dragon > 10080) w.problems.add("end.dragon-respawn: " + dragon); else w.dragonRespawn = dragon;
+        w.endExit = s.getString("end.exit", "");
+        int search = s.getInt("links.search-radius", 0);
+        if (search < 0 || search > 128) w.problems.add("links.search-radius: " + search); else w.portalSearch = search;
         w.rememberPosition = s.getBoolean("remember-position", true);
+        w.maintenance = s.getBoolean("maintenance", false);
+        w.template = s.getBoolean("template", false);
+        w.temporary = s.getBoolean("instance.temporary", false);
+        String of = s.getString("instance.of", "");
+        if (of.isEmpty() || validName(of)) w.instanceOf = of; else w.problems.add("instance.of: " + of);
+        w.managedBy = s.getString("managed-by", "");
         w.resetMaintenance = s.getBoolean("reset.maintenance-window");
         ResetSchedule schedule = ResetSchedule.parse(s.getString("reset.schedule", "off"));
         if (schedule == null) w.problems.add("reset.schedule: " + s.getString("reset.schedule"));
@@ -205,6 +286,8 @@ final class WorldSettings {
         if (BorderEvents.center(center, null) == null) w.problems.add("border.center: " + center); else w.borderCenter = center.strip().equalsIgnoreCase("spawn") ? "spawn" : center.strip();
         ResetSchedule borderSchedule = ResetSchedule.parse(s.getString("border.event", "off"));
         if (borderSchedule == null) w.problems.add("border.event: " + s.getString("border.event")); else w.borderEvent = borderSchedule.text();
+        String borderMode = s.getString("border.mode", "push").strip().toLowerCase(Locale.ROOT);
+        if (!BorderGuard.MODES.contains(borderMode)) w.problems.add("border.mode: " + borderMode); else w.borderMode = borderMode;
         if (s.isInt("build-height.min-y") && s.isInt("build-height.height")) { w.minY = s.getInt("build-height.min-y"); w.height = s.getInt("build-height.height"); }
         else if (s.contains("build-height")) w.problems.add("build-height: needs min-y and height");
         return w;

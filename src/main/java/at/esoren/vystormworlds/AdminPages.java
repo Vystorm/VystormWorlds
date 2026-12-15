@@ -77,6 +77,11 @@ final class AdminPages {
     // ------------------------------------------------------------------ import
 
     static Panel imports(PanelContext ctx, List<Folder> folders, String type, String group, Handlers h) {
+        return imports(ctx, folders, type, group, null, h);
+    }
+
+    /** @param mv what Multiverse left in the plugins folder (1.25.0); null or not found: the part is left out */
+    static Panel imports(PanelContext ctx, List<Folder> folders, String type, String group, MigrationRunner.Summary mv, Handlers h) {
         Ui.Select kind = Ui.select("import-type", ctx.text("page-import-type")).option("detected", ctx.text("page-import-detected"));
         for (WorldKind k : WorldKind.values()) kind.option(k.id(), ctx.text("kind-" + k.id()));
         kind.value(type).onChange((a, v) -> refresh(a, h.form(a, "import-type", v)));
@@ -88,10 +93,19 @@ final class AdminPages {
                                 .onClick(a -> h.go(a, "import", f.name())))
                         .tooltip(ctx.text(f.legacy() ? "page-import-legacy" : "page-import-hint")))
                 .empty(ctx.text("import-none"));
-        return Panel.page(ctx.text("admin-import")).subtitle(ctx.text("admin-import-lore")).icon(Ui.item(Material.CHEST)).size(Panel.Size.LARGE)
+        Panel panel = Panel.page(ctx.text("admin-import")).subtitle(ctx.text("admin-import-lore")).icon(Ui.item(Material.CHEST)).size(Panel.Size.LARGE)
                 .children(Ui.row().gap(6).children(kind, Ui.input("import-group", ctx.text("create-group")).value(group).maxLength(32)
-                        .onChange((a, v) -> refresh(a, h.form(a, "import-group", v)))), table)
-                .footer(button(ctx, h, "back", "admin", "", "page-back-list", Material.ARROW).ghost());
+                        .onChange((a, v) -> refresh(a, h.form(a, "import-group", v)))), table);
+        if (mv != null && mv.found()) {
+            panel.child(Ui.text(ctx.text("page-mv-title")).id("mv-title"));
+            panel.child(Ui.text(ctx.text("page-mv-summary", "new", mv.newWorlds(), "updated", mv.updated(), "missing", mv.missing(),
+                    "groups", mv.groups(), "profiles", mv.profiles(), "notes", mv.notes())).id("mv-summary"));
+            panel.child(Ui.row().gap(6).children(
+                    button(ctx, h, "mv-check", "mv-check", "", "page-mv-check", Material.BOOK),
+                    Ui.button("mv-apply").label(ctx.text("page-mv-apply")).icon(Ui.item(Material.ENDER_EYE)).primary()
+                            .confirm(ctx.text("page-mv-title"), ctx.text("page-mv-confirm")).onClick(a -> h.go(a, "mv-apply", ""))));
+        }
+        return panel.footer(button(ctx, h, "back", "admin", "", "page-back-list", Material.ARROW).ghost());
     }
 
     // ------------------------------------------------------------------ visit templates
@@ -125,12 +139,37 @@ final class AdminPages {
 
     // ------------------------------------------------------------------ groups
 
+    /** An earlier state as the groups page lists it (1.26.0). */
+    record Snapshot(String id, String group, String time) {}
+
     static Panel groups(PanelContext ctx, Map<String, List<String>> groups, boolean on, String separate, Handlers h) {
+        return groups(ctx, groups, on, separate, List.of(), "", List.of(), h);
+    }
+
+    /**
+     * @param players  online players to choose from for "Restore a player" (1.26.0)
+     * @param player   the chosen player, empty for none
+     * @param snapshots the chosen player's earlier states, newest first
+     */
+    static Panel groups(PanelContext ctx, Map<String, List<String>> groups, boolean on, String separate, List<String> players, String player,
+                        List<Snapshot> snapshots, Handlers h) {
         Ui.Kv kv = Ui.kv().id("groups");
         for (var entry : groups.entrySet()) kv.row(entry.getKey(), entry.getValue().isEmpty() ? "-" : String.join(", ", entry.getValue()));
-        return Panel.page(ctx.text("page-groups")).subtitle(ctx.text(on ? "page-groups-on" : "page-groups-off", "separate", separate))
+        Panel panel = Panel.page(ctx.text("page-groups")).subtitle(ctx.text(on ? "page-groups-on" : "page-groups-off", "separate", separate))
                 .icon(Ui.item(Material.ENDER_CHEST)).size(Panel.Size.MEDIUM).child(kv)
-                .child(Ui.text(ctx.text("page-groups-hint")).id("groups-hint"))
-                .footer(button(ctx, h, "back", "admin", "", "page-back-list", Material.ARROW).ghost());
+                .child(Ui.text(ctx.text("page-groups-hint")).id("groups-hint"));
+        Ui.Section restore = Ui.section(ctx.text("page-snapshots")).list();
+        Ui.Select who = Ui.select("snap-player", ctx.text("page-snapshots-player")).option("-", ctx.text("page-snapshots-choose"));
+        for (String name : players) who.option(name, name);
+        if (players.size() > 8) who.searchable();
+        restore.child(who.value(player.isEmpty() ? "-" : player).onChange((a, v) -> refresh(a, h.form(a, "snap-player", v))));
+        if (!player.isEmpty()) {
+            if (snapshots.isEmpty()) restore.child(Ui.text(ctx.text("page-snapshots-none", "player", player)).id("snap-none"));
+            for (Snapshot s : snapshots)
+                restore.child(Ui.button("snap-" + s.id().replace('/', '-')).label(ctx.text("page-snapshots-line", "group", s.group(), "time", s.time()))
+                        .icon(Ui.item(Material.CLOCK)).confirm(ctx.text("page-snapshots"), ctx.text("page-snapshots-confirm", "player", player, "group", s.group(), "time", s.time()))
+                        .onClick(a -> refresh(a, h.go(a, "snap-restore", player + " " + s.id()))));
+        }
+        return panel.child(restore).footer(button(ctx, h, "back", "admin", "", "page-back-list", Material.ARROW).ghost());
     }
 }

@@ -31,19 +31,23 @@ final class PageChests {
     private final FullMode plugin;
     private final Menus menus;
     private final WorldMenu menu;
+    private final ZoneChests zones;
 
     PageChests(FullMode plugin, Menus menus, WorldMenu menu) {
         this.plugin = plugin;
         this.menus = menus;
         this.menu = menu;
+        this.zones = new ZoneChests(plugin, menus, menu, this);
     }
+
+    ZoneChests zones() { return zones; }
 
     private String text(Player player, String key, Object... args) { return plugin.lang().plain(player, key, args); }
 
     private static Component flat(Component c) { return c.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE); }
 
     /** An item with a plain name and plain lore lines (the last line in yellow: what a click does). */
-    private ItemStack stack(Material material, String name, List<String> lore, boolean glint) {
+    ItemStack stack(Material material, String name, List<String> lore, boolean glint) {
         ItemStack item = new ItemStack(material);
         var platform = plugin.core().compat().platform();
         platform.editMeta(item, meta -> {
@@ -57,14 +61,14 @@ final class PageChests {
         return item;
     }
 
-    private Menus.Menu chest(Player player, String titleKey, Object... args) {
+    Menus.Menu chest(Player player, String titleKey, Object... args) {
         Menus.Menu chest = new Menus.Menu();
         chest.inventory = plugin.core().compat().platform().createInventory(chest, 54, plugin.lang().component(player, titleKey, args));
         return chest;
     }
 
     /** Sends a menu result to chat (the chest has no status line). */
-    private void say(Player player, Result result) {
+    void say(Player player, Result result) {
         if (result == null) return;
         String message = result.message();
         if ((message == null || message.isBlank()) && !result.fields().isEmpty()) message = String.join(" ", result.fields().values());
@@ -94,6 +98,11 @@ final class PageChests {
                 cycle(chest, player, w, 21, Material.CLOCK, "time-lock", WorldSettings.TIME_LOCKS, shown, ctx);
                 cycle(chest, player, w, 22, Material.WATER_BUCKET, "weather-lock", WorldSettings.WEATHER_LOCKS, shown, ctx);
                 cycle(chest, player, w, 23, Material.RED_BED, "respawn-world", worlds(w, true), shown, ctx);
+                flip(chest, player, w, 17, "safe-teleport", shown, ctx);
+                prompt(chest, player, w, 24, Material.HOPPER, "teleport-warmup", shown, ctx);
+                prompt(chest, player, w, 25, Material.CLOCK, "teleport-cooldown", shown, ctx);
+                prompt(chest, player, w, 28, Material.SPAWNER, "mob-allow", shown, ctx);
+                prompt(chest, player, w, 29, Material.ZOMBIE_SPAWN_EGG, "spawn-reasons", shown, ctx);
             }
             case "travel" -> {
                 prompt(chest, player, w, 10, Material.NAME_TAG, "display-name", shown, ctx);
@@ -107,6 +116,14 @@ final class PageChests {
                 cycle(chest, player, w, 14, Material.OBSIDIAN, "nether", worlds(w, false), shown, ctx);
                 cycle(chest, player, w, 15, Material.END_PORTAL_FRAME, "end", worlds(w, false), shown, ctx);
                 flip(chest, player, w, 16, "remember-position", shown, ctx);
+                if (w.kind == WorldKind.END) {
+                    cycle(chest, player, w, 23, Material.END_PORTAL_FRAME, "end-exit", worlds(w, false), shown, ctx);
+                    prompt(chest, player, w, 24, Material.DRAGON_HEAD, "dragon-respawn", shown, ctx);
+                }
+                if (w.kind.environment == org.bukkit.World.Environment.NORMAL) {
+                    prompt(chest, player, w, 23, Material.NETHERRACK, "portal-ratio", shown, ctx);
+                    prompt(chest, player, w, 24, Material.CRYING_OBSIDIAN, "portal-search", shown, ctx);
+                }
             }
             case "access" -> {
                 flip(chest, player, w, 10, "hidden", shown, ctx);
@@ -120,6 +137,7 @@ final class PageChests {
             case "border" -> {
                 prompt(chest, player, w, 10, Material.IRON_BARS, "border", shown, ctx);
                 prompt(chest, player, w, 11, Material.COMPASS, "border-center", shown, ctx);
+                cycle(chest, player, w, 19, Material.ENDER_PEARL, "border-mode", BorderGuard.MODES, shown, ctx);
                 boolean here = loaded != null && player.getWorld().equals(loaded);
                 if (here && menu.may(player, "apply"))
                     chest.put(12, stack(Material.COMPASS, text(player, "page-center-here"), List.of(text(player, "page-center-here-desc"),
@@ -165,6 +183,24 @@ final class PageChests {
                 if (menu.may(player, "templates"))
                     chest.put(15, stack(Material.SPYGLASS, text(player, "page-templates"), List.of(text(player, "page-templates-desc"), "/worlds template list"), false),
                             (v, c) -> templates(v));
+                // 1.26.0: template and instances
+                boolean server = w.serverWorld || loaded != null && WorldManager.serverWorld(loaded);
+                if (!server && !w.temporary && menu.may(player, "apply")) flip(chest, player, w, 20, "template", shown, ctx);
+                if (w.template && menu.may(player, "instance")) {
+                    List<String> running = plugin.instances().of(w.name);
+                    chest.put(22, stack(Material.END_CRYSTAL, text(player, "page-instance-new"), List.of(text(player, "page-instance-new-desc"),
+                            text(player, running.isEmpty() ? "page-instances-none" : "page-instances-running", "names", String.join(", ", running)), "/worlds instance " + w.name), false),
+                            (v, c) -> after(v, w.name, shown, ctx, menu.instanceNew(v, w.name)));
+                    boolean editing = plugin.instances().editing(w.name);
+                    chest.put(23, stack(editing ? Material.WRITABLE_BOOK : Material.BOOK, text(player, editing ? "page-instance-edit-off" : "page-instance-edit-on"),
+                            List.of(text(player, "page-instance-edit-desc"), "/worlds instance edit " + w.name + (editing ? " off" : " on")), editing),
+                            (v, c) -> after(v, w.name, shown, ctx, menu.instanceEdit(v, w.name, !plugin.instances().editing(w.name))));
+                }
+                if (!w.template && !w.instanceOf.isEmpty() && !server && menu.may(player, "reset"))
+                    chest.put(24, stack(Material.RECOVERY_COMPASS, text(player, "page-reset-template"), List.of(text(player, "page-reset-template-confirm", "world", w.name,
+                            "template", w.instanceOf, "players", playersIn(w.name)), "/worlds reset " + w.name, text(player, "page-click-confirm")), false),
+                            (v, c) -> confirm(v, text(v, "page-reset-template"), text(v, "page-reset-template-confirm", "world", w.name, "template", w.instanceOf, "players", playersIn(w.name)),
+                                    () -> after(v, w.name, shown, ctx, menu.resetTemplate(v, w.name)), () -> world(v, w.name, shown, ctx)));
             }
             case "danger" -> {
                 boolean server = w.serverWorld || loaded != null && WorldManager.serverWorld(loaded);
@@ -249,6 +285,15 @@ final class PageChests {
         if (loaded != null && ControlLink.available(plugin) && menu.may(player, "game-rules"))
             chest.put(23, stack(Material.COMMAND_BLOCK, text(player, "page-game-rules"), List.of(text(player, "page-game-rules-desc")), false),
                     (v, c) -> { v.closeInventory(); say(v, menu.gameRules(v, w.name)); });
+        if (menu.may(player, "zones"))
+            chest.put(31, stack(Material.FILLED_MAP, text(player, "zone-open-menu"), List.of(text(player, "zone-open-menu-desc"), "/worlds zones " + w.name), !w.zones.active().isEmpty()),
+                    (v, c) -> zones.open(v, w.name));
+        if (menu.may(player, "generator") && w.kind.environment == org.bukkit.World.Environment.NORMAL)
+            chest.put(32, stack(Material.GRASS_BLOCK, text(player, "gen-open-menu"), List.of(text(player, "gen-open-menu-desc"), "/worlds generator " + w.name), false),
+                    (v, c) -> plugin.generatorSwitch().menu(v, w.name));
+        if (loaded != null && menu.may(player, "pregen"))
+            chest.put(33, stack(Material.MAP, text(player, "pregen-open-menu"), List.of(text(player, "pregen-open-menu-desc"), "/worlds pregen " + w.name), false),
+                    (v, c) -> plugin.pregen().menu(v, w.name));
         if (menu.may(player, "settings-dialog"))
             chest.put(24, stack(Material.COMPARATOR, text(player, "page-dialog"), List.of(text(player, "w-dialog-lore"), "/worlds settings " + w.name), false),
                     (v, c) -> { v.closeInventory(); WorldSection.open(plugin, v, w.name); });
@@ -360,7 +405,7 @@ final class PageChests {
         });
     }
 
-    private void confirm(Player player, String title, String question, Runnable yes, Runnable no) {
+    void confirm(Player player, String title, String question, Runnable yes, Runnable no) {
         player.closeInventory();
         plugin.dialogs().confirm(plugin.owner(), player, title, question, yes, no, Player::isOnline);
     }
@@ -388,8 +433,36 @@ final class PageChests {
         }
         pageButtons(chest, player, page, folders.size(), this::imports);
         if (slot == 0) chest.put(22, menus.item(player, Material.PAPER, "import-none", null), null);
+        MigrationRunner.Summary mv = plugin.migration().summary();
+        if (mv.found()) chest.put(49, stack(Material.ENDER_EYE, text(player, "page-mv-title"), List.of(text(player, "page-mv-summary", "new", mv.newWorlds(),
+                "updated", mv.updated(), "missing", mv.missing(), "groups", mv.groups(), "profiles", mv.profiles(), "notes", mv.notes()),
+                "/worlds import multiverse", text(player, "page-click-confirm")), false), (v, click) -> {
+            plugin.migration().check(v);
+            confirm(v, text(v, "page-mv-title"), text(v, "page-mv-confirm"), () -> plugin.migration().apply(v), () -> imports(v, page));
+        });
         chest.put(45, menus.item(player, Material.ARROW, "page-back", null), (v, c) -> menus.admin(v, 0));
         player.openInventory(chest.inventory);
+    }
+
+    /** "Move everyone" of the world page (1.25.0): pick the world, then {@code /worlds move WORLD TARGET}. */
+    void moveDialog(Player player, String world) {
+        if (!menu.may(player, "send")) { say(player, menu.refuse(player, "send")); return; }
+        var options = new ArrayList<SingleOptionDialogInput.OptionEntry>();
+        boolean first = true;
+        for (WorldSettings w : plugin.registry().all()) {
+            if (w.name.equalsIgnoreCase(world) || WorldManager.loaded(w.name) == null) continue;
+            options.add(SingleOptionDialogInput.OptionEntry.create(w.name, Component.text(w.name), first));
+            first = false;
+        }
+        if (options.isEmpty()) { plugin.lang().send(player, "move-no-target"); menus.world(player, world); return; }
+        var inputs = List.of(DialogInput.singleOption("target", plugin.lang().component(player, "page-move-target"), options).build());
+        var submit = new DialogButton(plugin.lang().component(player, "page-move"), (v, response) -> {
+            String target = response.getText("target");
+            if (target != null && !target.isBlank()) menus.command(v, "move", world, target);
+            menus.world(v, world);
+        });
+        plugin.dialogs().open(plugin.owner(), player, new DialogRequest(plugin.lang().component(player, "page-move-title", "world", world),
+                List.of(), inputs, List.of(submit), p -> menu.may(p, "send"), () -> menus.world(player, world)));
     }
 
     void importDialog(Player player, WorldPaths.Candidate folder, int page) {

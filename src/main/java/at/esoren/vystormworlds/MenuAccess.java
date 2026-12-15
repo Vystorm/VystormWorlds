@@ -28,7 +28,8 @@ final class MenuAccess {
             new Entry("go", "tp", "WORLD"), new Entry("send", "tp", "WORLD", "PLAYER"),
             new Entry("load", "load"), new Entry("unload", "unload"), new Entry("clone", "clone"),
             new Entry("regen", "regen"), new Entry("delete", "delete"), new Entry("border-start", "edit"),
-            new Entry("game-rules", "edit"));
+            new Entry("game-rules", "edit"), new Entry("zones", "zones"), new Entry("generator", "generator"), new Entry("pregen", "pregen"),
+            new Entry("instance", "instance"), new Entry("reset", "reset"));
 
     private MenuAccess() {}
 

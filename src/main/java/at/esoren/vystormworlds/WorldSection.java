@@ -19,7 +19,7 @@ import org.bukkit.entity.Player;
 final class WorldSection {
     static final String ID = "world";
     private static final Map<UUID, String> SELECTED = new HashMap<>();
-    private static final List<String> TOGGLES = List.of("pvp", "monsters", "animals", "hunger", "fly", "keep-spawn-loaded", "autoload", "hidden", "permission", "remember-position");
+    private static final List<String> TOGGLES = List.of("pvp", "monsters", "animals", "hunger", "fly", "keep-spawn-loaded", "autoload", "hidden", "permission", "remember-position", "maintenance");
     private static final Map<String, List<String>> CHOICES = Map.of(
             "game-mode", List.of("none", "survival", "creative", "adventure", "spectator"),
             "difficulty", List.of("none", "peaceful", "easy", "normal", "hard"),

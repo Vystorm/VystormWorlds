@@ -32,9 +32,17 @@ final class BorderEvents {
     static double target(int size, int percent) { return Math.max(16, size * Math.clamp(percent, 1, 99) / 100.0); }
 
     /** Centre text: "spawn" or "x z" (also "x,z"); null when invalid. */
-    static double[] center(String text, Location spawn) {
+    static double[] center(String text, Location spawn) { return center(text, spawn, 1); }
+
+    /**
+     * As {@link #center(String, Location)}; with the spawn as centre the border is block-accurate (1.26.0): an even
+     * size centres on the corner of the spawn block, an odd one on its middle, so the border runs along block edges and
+     * covers exactly {@code size} blocks.
+     */
+    static double[] center(String text, Location spawn, int size) {
+        double offset = size % 2 == 0 ? 0 : 0.5;
         if (text == null || text.isBlank() || text.strip().equalsIgnoreCase("spawn"))
-            return spawn == null ? new double[] {0.5, 0.5} : new double[] {spawn.getBlockX() + 0.5, spawn.getBlockZ() + 0.5};
+            return spawn == null ? new double[] {offset, offset} : new double[] {spawn.getBlockX() + offset, spawn.getBlockZ() + offset};
         String[] parts = text.strip().split("[\\s,;]+");
         if (parts.length != 2) return null;
         try {
@@ -54,7 +62,7 @@ final class BorderEvents {
             return;
         }
         if (active(world.getName()) || !Features.on(plugin.owner().getConfig(), Features.BORDER)) return;
-        double[] c = center(w.borderCenter, world.getSpawnLocation());
+        double[] c = center(w.borderCenter, world.getSpawnLocation(), w.border);
         if (c == null) return;
         WorldBorder border = world.getWorldBorder();
         border.setCenter(c[0], c[1]);

@@ -28,6 +28,16 @@ final class StateStore {
     record Loaded(PlayerState state, boolean setAside, String refused) {}
 
     private final Path dir;
+    /** 1.26.0: how many earlier states per player and group are kept (groups.snapshots, 0 = none). */
+    private volatile int keep = 5;
+
+    /** An earlier state of a player's group, kept when the group file was rewritten. */
+    record Snapshot(String group, long savedAt, Path file) {
+        /** Id for menus and commands: {@code group/millis}. */
+        String id() { return group + "/" + savedAt; }
+    }
+
+    void keep(int snapshots) { keep = Math.clamp(snapshots, 0, 50); }
 
     private final Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files;
 
@@ -43,7 +53,60 @@ final class StateStore {
             if (previous.setAside()) throw new IOException("Cannot merge inactive fields of the damaged " + state.group() + " snapshot");
             if (previous.state() != null) state = state.retainInactive(previous.state());
         }
-        files.write(file(player, state.group()), serialize(state).getBytes(StandardCharsets.UTF_8));
+        Path target = file(player, state.group());
+        snapshot(player, state.group(), target);
+        files.write(target, serialize(state).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Keeps the file about to be replaced as a snapshot (best effort: a failure never stops the save). */
+    private void snapshot(UUID player, String group, Path current) {
+        if (keep <= 0 || !Files.isRegularFile(current)) return;
+        try {
+            Path folder = dir.resolve(player.toString()).resolve("snapshots").resolve(group);
+            Files.createDirectories(folder);
+            long stamp = Math.max(System.currentTimeMillis(), Files.getLastModifiedTime(current).toMillis());
+            Path copy = folder.resolve(stamp + ".yml");
+            while (Files.exists(copy)) copy = folder.resolve(++stamp + ".yml");
+            Files.copy(current, copy);
+            List<Snapshot> all = snapshots(player, group);
+            for (int i = keep; i < all.size(); i++) Files.deleteIfExists(all.get(i).file());
+        } catch (IOException | RuntimeException failure) { /* snapshots are a convenience; the save itself goes on */ }
+    }
+
+    /** Snapshots of one group of a player, newest first. */
+    List<Snapshot> snapshots(UUID player, String group) {
+        Path folder = dir.resolve(player.toString()).resolve("snapshots").resolve(group);
+        if (!Files.isDirectory(folder)) return List.of();
+        try (Stream<Path> list = Files.list(folder)) {
+            return list.map(p -> {
+                String name = p.getFileName().toString();
+                if (!name.endsWith(".yml")) return null;
+                try { return new Snapshot(group, Long.parseLong(name.substring(0, name.length() - 4)), p); }
+                catch (NumberFormatException other) { return null; }
+            }).filter(java.util.Objects::nonNull).sorted(java.util.Comparator.comparingLong(Snapshot::savedAt).reversed()).toList();
+        } catch (IOException failure) { return List.of(); }
+    }
+
+    /** Snapshots of all groups of a player, newest first. */
+    List<Snapshot> snapshots(UUID player) {
+        Path folder = dir.resolve(player.toString()).resolve("snapshots");
+        if (!Files.isDirectory(folder)) return List.of();
+        List<Snapshot> all = new ArrayList<>();
+        try (Stream<Path> groups = Files.list(folder)) {
+            for (Path g : groups.toList()) if (Files.isDirectory(g)) all.addAll(snapshots(player, g.getFileName().toString()));
+        } catch (IOException failure) { return List.of(); }
+        all.sort(java.util.Comparator.comparingLong(Snapshot::savedAt).reversed());
+        return all;
+    }
+
+    /** Reads a snapshot; null when it is unreadable. */
+    PlayerState read(Snapshot snapshot) {
+        try {
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.loadFromString(Files.readString(snapshot.file(), StandardCharsets.UTF_8));
+            if (yaml.getInt("format", 0) > FORMAT) return null;
+            return deserialize(yaml, snapshot.group());
+        } catch (IOException | InvalidConfigurationException | RuntimeException broken) { return null; }
     }
 
     synchronized Loaded load(UUID player, String group) {
@@ -69,7 +132,7 @@ final class StateStore {
         Path folder = dir.resolve(player.toString());
         if (!Files.isDirectory(folder)) return List.of();
         try (Stream<Path> files = Files.list(folder)) {
-            return files.map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".yml")).map(n -> n.substring(0, n.length() - 4)).sorted().toList();
+            return files.filter(Files::isRegularFile).map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".yml")).map(n -> n.substring(0, n.length() - 4)).sorted().toList();
         } catch (IOException failure) { return List.of(); }
     }
 
@@ -102,6 +165,7 @@ final class StateStore {
             yaml.set("experience.total", s.totalExperience());
         }
         if (s.has(PlayerState.Part.HEALTH)) yaml.set("health", s.health());
+        if (s.has(PlayerState.Part.MAX_HEALTH) && s.maxHealth() > 0) yaml.set("max-health", s.maxHealth());
         if (s.has(PlayerState.Part.HUNGER)) {
             yaml.set("food.level", s.food());
             yaml.set("food.saturation", (double) s.saturation());
@@ -137,6 +201,6 @@ final class StateStore {
         return new PlayerState(group, yaml.getLong("saved-at"), parts, yaml.getString("inventory", ""), yaml.getInt("held-slot"),
                 yaml.getString("ender-chest", ""), yaml.getInt("experience.level"), (float) yaml.getDouble("experience.progress"),
                 yaml.getInt("experience.total"), yaml.getDouble("health", 20), yaml.getInt("food.level", 20),
-                (float) yaml.getDouble("food.saturation", 5), (float) yaml.getDouble("food.exhaustion", 0), effects);
+                (float) yaml.getDouble("food.saturation", 5), (float) yaml.getDouble("food.exhaustion", 0), effects, yaml.getDouble("max-health", 0));
     }
 }

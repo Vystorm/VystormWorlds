@@ -39,17 +39,39 @@ final class GroupSwitcher {
         void persist();
     }
 
-    enum Outcome { SAME, ADOPTED, SWITCHED, SWITCHED_FIRST_VISIT, FAILED_SAVE, FAILED_NEWER, FAILED_APPLY }
+    /** BUSY (1.25.0): a swap or an import holds the player's lock; nothing changed, try again later. */
+    enum Outcome { SAME, ADOPTED, SWITCHED, SWITCHED_FIRST_VISIT, FAILED_SAVE, FAILED_NEWER, FAILED_APPLY, BUSY }
 
     record Result(Outcome outcome, String from, String to, boolean brokenSetAside, String detail) {
         boolean failed() { return outcome == Outcome.FAILED_SAVE || outcome == Outcome.FAILED_NEWER || outcome == Outcome.FAILED_APPLY; }
     }
 
     private final StateStore store;
+    /** Players whose group state is being changed right now (a swap, or an import writing their files). */
+    private final Set<UUID> locked = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     GroupSwitcher(StateStore store) { this.store = store; }
 
+    StateStore store() { return store; }
+
+    /** Takes the player's lock; false if it is held already. */
+    boolean lock(UUID player) { return locked.add(player); }
+
+    void unlock(UUID player) { locked.remove(player); }
+
+    boolean locked(UUID player) { return locked.contains(player); }
+
+    /**
+     * Swaps under the player's lock: a second swap that starts while this one runs (another plugin teleporting the
+     * player from an inventory-close or game-mode event, for example) gets BUSY instead of reading half-changed state.
+     */
     Result switchTo(LivePlayer player, String target, Set<PlayerState.Part> parts, long now) {
+        if (!lock(player.id())) return new Result(Outcome.BUSY, player.stamp(), target, false, "locked");
+        try { return swap(player, target, parts, now); }
+        finally { unlock(player.id()); }
+    }
+
+    private Result swap(LivePlayer player, String target, Set<PlayerState.Part> parts, long now) {
         String current = player.stamp();
         if (current == null || current.isBlank()) {
             player.stamp(target);
@@ -60,7 +82,7 @@ final class GroupSwitcher {
         if (next.refused() != null) return new Result(Outcome.FAILED_NEWER, current, target, false, next.refused());
         PlayerState leaving = player.capture(current, parts);
         leaving = new PlayerState(current, now, leaving.parts(), leaving.inventory(), leaving.heldSlot(), leaving.enderChest(), leaving.level(),
-                leaving.progress(), leaving.totalExperience(), leaving.health(), leaving.food(), leaving.saturation(), leaving.exhaustion(), leaving.effects());
+                leaving.progress(), leaving.totalExperience(), leaving.health(), leaving.food(), leaving.saturation(), leaving.exhaustion(), leaving.effects(), leaving.maxHealth());
         try {
             store.save(player.id(), leaving);
         } catch (IOException | RuntimeException failure) {

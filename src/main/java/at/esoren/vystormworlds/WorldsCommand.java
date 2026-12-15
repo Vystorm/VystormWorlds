@@ -17,7 +17,7 @@ import org.bukkit.entity.Player;
 /** {@code /worlds} (aliases {@code /vw}, {@code /mvw}). Players get menus; admins get every operation as command too. */
 final class WorldsCommand {
     private static final List<String> ADMIN = List.of("admin", "list", "info", "groups", "create", "import", "load", "unload", "delete", "regen",
-            "clone", "set", "edit", "settings", "setspawn", "link", "generators", "reload", "template");
+            "clone", "set", "edit", "settings", "setspawn", "link", "generators", "generator", "height", "zones", "pregen", "reload", "template", "move", "instance", "reset");
     private static final List<String> PLAYER = List.of("menu", "tp", "spawn", "arrival", "favorite", "favorites", "help", "visit", "leave");
 
     static final String USE_NODE = "vystormworlds.use", ADMIN_NODE = "vystormworlds.admin";
@@ -53,14 +53,41 @@ final class WorldsCommand {
 
     /** The old dispatch on English subcommand ids; Core hands it the canonical arguments (see {@link #commandSpec}). */
     void run(CommandSender sender, String label, String[] args) {
+        if (plugin.folia()) { folia(sender, label, args); return; }
         dispatch(sender, label, args);
+    }
+
+    /** Folia (1.26.0): what runs there; everything else needs parts that are off on Folia. */
+    static final java.util.Set<String> FOLIA_SUBS = java.util.Set.of("zones", "pregen", "help", "generators",
+            // 1.25.0: worlds made at the next start, their list, teleports and menu (FoliaWorlds)
+            "create", "delete", "list", "tp", "spawn", "setspawn", "menu", "admin");
+    /** what needs worlds created, loaded or unloaded while the server runs */
+    static final java.util.Set<String> RUNTIME_SUBS = java.util.Set.of("create", "import", "load", "unload", "delete", "regen", "clone",
+            "instance", "reset", "template", "visit", "leave", "generator", "height");
+
+    static boolean foliaAllows(String sub) { return FOLIA_SUBS.contains(sub); }
+
+    /** Folia: one clear message for what is off; the rest runs on the global thread, where the plugin's own state lives. */
+    private void folia(CommandSender sender, String label, String[] args) {
+        String sub = args.length == 0 ? (sender instanceof Player ? "menu" : "list") : args[0].toLowerCase(Locale.ROOT);
+        if (!foliaAllows(sub)) {
+            if (RUNTIME_SUBS.contains(sub)) {
+                Sched.unsupported(plugin.owner(), Sched.RUNTIME_WORLDS, "/worlds " + sub);
+                send(sender, "folia-runtime-worlds", "label", label, "sub", sub);
+            } else send(sender, "folia-off", "label", label, "sub", sub);
+            return;
+        }
+        String[] copy = args.length == 0 ? new String[] {sub} : args.clone();
+        // the console already runs on the global thread (its answer then reaches RCON too); a player's command goes there
+        if (Sched.ownsGlobal()) dispatch(sender, label, copy);
+        else plugin.sched().global(() -> dispatch(sender, label, copy));
     }
 
     private boolean dispatch(CommandSender sender, String label, String[] args) {
         String sub = args.length == 0 ? (sender instanceof Player ? "menu" : "list") : args[0].toLowerCase(Locale.ROOT);
         if (ADMIN.contains(sub) && !sender.hasPermission("vystormworlds.admin")) { send(sender, "denied"); return true; }
         if (PLAYER.contains(sub) && !sender.hasPermission("vystormworlds.use")) { send(sender, "denied"); return true; }
-        if (plugin.registry().error() != null && List.of("create", "import", "delete", "regen", "clone", "set", "link").contains(sub)) {
+        if (plugin.registry().error() != null && List.of("create", "import", "delete", "regen", "clone", "set", "link", "zones").contains(sub)) {
             send(sender, "registry-broken", "error", plugin.registry().error());
             return true;
         }
@@ -71,7 +98,19 @@ final class WorldsCommand {
             String world = sub.equals("setspawn") && sender instanceof Player p ? p.getWorld().getName() : AuditLog.worldOf(sub, args);
             plugin.audit(sender, world, "ATTEMPT /worlds " + String.join(" ", args));
         }
+        if (plugin.folia() && FoliaWorlds.SUBS.contains(sub)) { plugin.foliaWorlds().run(sender, label, sub, args); return true; }
         switch (sub) {
+            case "instance" -> instance(sender, label, args);
+            case "reset" -> {
+                if (args.length < 2 || args.length > 3) { send(sender, "usage-reset", "label", label); return true; }
+                String template = args.length > 2 ? args[2] : null;
+                send(sender, "reset-started", "world", args[1]);
+                plugin.instances().reset(args[1], template, r -> {
+                    plugin.audit(sender, args[1], (r.error() == null ? "" : "FAILED ") + "/worlds " + String.join(" ", args));
+                    WorldSettings w = plugin.registry().get(args[1]);
+                    send(sender, r.error() == null ? "reset-done" : r.error(), "world", args[1], "template", w == null ? "-" : w.instanceOf.isEmpty() ? String.valueOf(template) : w.instanceOf);
+                });
+            }
             case "template" -> {
                 if (!Features.on(plugin.owner().getConfig(), Features.TEMPLATES)) send(sender, Features.OFF);
                 else if (plugin.templates() == null) send(sender, "template-failed"); else plugin.templates().command(sender, args);
@@ -122,7 +161,7 @@ final class WorldsCommand {
             }
             case "spawn" -> {
                 if (!(sender instanceof Player p)) { send(sender, "player-only"); return true; }
-                plugin.teleports().send(p, Teleports.spawn(p.getWorld(), plugin.settings(p.getWorld())), ok -> { });
+                actions().gated(p, () -> plugin.teleports().send(p, Teleports.spawn(p.getWorld(), plugin.settings(p.getWorld())), ok -> { }));
             }
             case "list" -> actions().list(sender);
             case "info" -> {
@@ -136,6 +175,9 @@ final class WorldsCommand {
             }
             case "groups" -> {
                 if (args.length > 1 && args[1].equalsIgnoreCase("preview")) previewGroups(sender, args);
+                else if (args.length > 1 && args[1].equalsIgnoreCase("selftest")) selfTest(sender);
+                else if (args.length > 1 && args[1].equalsIgnoreCase("snapshots")) snapshots(sender, label, args);
+                else if (args.length > 1 && args[1].equalsIgnoreCase("restore")) restore(sender, label, args);
                 else groups(sender);
             }
             case "create" -> {
@@ -158,7 +200,10 @@ final class WorldsCommand {
                 else actions().create(sender, parsed.request());
             }
             case "import" -> {
-                if (args.length == 3 && args[2].startsWith("backup:")) {
+                if (args.length >= 2 && args[1].equalsIgnoreCase("multiverse")) {
+                    if (args.length > 2 && args[2].equalsIgnoreCase("apply")) plugin.migration().apply(sender);
+                    else plugin.migration().check(sender);
+                } else if (args.length == 3 && args[2].startsWith("backup:")) {
                     plugin.manager().restore(args[1], args[2].substring(7), problem -> {
                         plugin.audit(sender, args[1], (problem == null ? "" : "FAILED ") + "/worlds " + String.join(" ", args));
                         send(sender, problem == null ? "restored-world" : problem, "world", args[1]);
@@ -196,6 +241,17 @@ final class WorldsCommand {
                 String problem = plugin.manager().unload(args[1]);
                 plugin.audit(sender, args[1], (problem == null ? "" : "FAILED ") + "/worlds unload " + args[1]);
                 send(sender, problem == null ? "unloaded" : problem, "world", args[1]);
+            }
+            case "move" -> {
+                if (args.length != 3) { send(sender, "usage-move", "label", label); return true; }
+                World from = WorldManager.loaded(args[1]);
+                if (from == null) { send(sender, "not-loaded", "world", args[1]); return true; }
+                WorldSettings to = world(sender, args[2]);
+                if (to == null) return true;
+                World target = WorldManager.ensureLoaded(plugin, to.name);
+                if (target == null) { send(sender, "not-loaded", "world", to.name); return true; }
+                if (target.equals(from)) { send(sender, "move-same", "world", to.name); return true; }
+                actions().moveAll(sender, from, to, target);
             }
             case "delete" -> destructive(sender, args, label, true);
             case "regen" -> destructive(sender, args, label, false);
@@ -245,6 +301,14 @@ final class WorldsCommand {
                 send(sender, "spawn-set", "world", w.name, "x", at.getBlockX(), "y", at.getBlockY(), "z", at.getBlockZ());
             }
             case "generators" -> generators(sender);
+            case "generator" -> plugin.generatorSwitch().command(sender, label, args);
+            case "height" -> plugin.deepHeight().command(sender, label, args);
+            case "pregen" -> plugin.pregen().command(sender, label, args);
+            case "zones" -> {
+                if (args.length < 2) { send(sender, "usage-zones", "label", label); return true; }
+                WorldSettings w = world(sender, args[1]);
+                if (w != null) plugin.zones().command(sender, w, label, args);
+            }
             case "reload" -> {
                 if (args.length == 2 && args[1].equalsIgnoreCase("retry-save") && plugin.unsavedRegistry() && !plugin.saveRegistry()) { send(sender, "save-retry"); return true; }
                 plugin.reload();
@@ -256,6 +320,8 @@ final class WorldsCommand {
             }
             default -> {
                 // "/worlds <world>" travels there
+                // 1.26.0: subcommands of add-ons (Virtual Worlds) come before world names
+                if (VystormWorldsApi.runSubcommand(sender, label, args)) return true;
                 WorldSettings w = plugin.registry().get(args[0]);
                 if (w != null && sender instanceof Player p && sender.hasPermission("vystormworlds.use") && !w.hidden) {
                     if (!Features.on(plugin.owner().getConfig(), Features.SELECTOR)) send(sender, Features.OFF);
@@ -274,7 +340,8 @@ final class WorldsCommand {
      */
     static List<String> switchesOf(String sub, String[] args) {
         return switch (sub) {
-            case "create", "import", "load", "unload", "delete", "regen", "clone" -> List.of(Features.MANAGEMENT);
+            case "create", "import", "load", "unload", "delete", "regen", "clone", "zones", "generator", "height", "move" -> List.of(Features.MANAGEMENT);
+            case "instance", "reset" -> List.of(Features.MANAGEMENT, Features.INSTANCES);
             case "admin", "edit", "settings" -> List.of(Features.ADMIN_MENU);
             case "menu", "spawn" -> List.of(Features.SELECTOR);
             case "tp" -> args.length > 2 ? List.of() : List.of(Features.SELECTOR);
@@ -291,6 +358,9 @@ final class WorldsCommand {
     static boolean audited(String sub, String[] args) {
         if (sub.equals("tp")) return args.length > 2;
         if (sub.equals("template")) return args.length > 1 && List.of("create", "open", "close", "duration", "retire").contains(args[1].toLowerCase(Locale.ROOT));
+        if (sub.equals("move")) return args.length > 2;
+        // instance and reset are written when they really ran (with the outcome)
+        if (sub.equals("instance") || sub.equals("reset")) return false;
         if (sub.equals("create") || sub.equals("import") || sub.equals("set") || sub.equals("link") || sub.equals("clone")
                 || sub.equals("load") || sub.equals("unload")) return args.length > 1;
         // delete and regen are written when they really run (after the typed name), in Actions
@@ -306,6 +376,7 @@ final class WorldsCommand {
 
     /** Whether a subcommand's feature is switched off NOW (asked by Core at every completion; reload updates the config). */
     boolean offNow(String sub) {
+        if (plugin.folia() && !foliaAllows(sub)) return true;
         for (String key : listingSwitches(sub)) if (!Features.on(plugin.owner().getConfig(), key)) return true;
         return false;
     }
@@ -325,7 +396,7 @@ final class WorldsCommand {
             if (!sender.hasPermission("vystormworlds.admin")) { send(sender, "denied"); return; }
             Player target = plugin.owner().getServer().getPlayerExact(args[2]);
             if (target == null) { send(sender, "player-offline", "player", args[2]); return; }
-            World world = WorldManager.loaded(w.name);
+            World world = WorldManager.ensureLoaded(plugin, w.name);
             if (world == null) { send(sender, "not-loaded", "world", w.name); return; }
             actions().go(target, w, world, false, ok -> {
                 plugin.audit(sender, w.name, (ok ? "" : "FAILED ") + "/worlds " + String.join(" ", args));
@@ -336,6 +407,39 @@ final class WorldsCommand {
         if (!(sender instanceof Player p)) { send(sender, "player-only"); return; }
         if (w.hidden && !p.hasPermission("vystormworlds.admin")) { send(sender, "unknown-world", "world", args[1]); return; }
         actions().travel(p, w, true);
+    }
+
+    /** {@code /worlds instance list | edit TEMPLATE on|off | close INSTANCE | TEMPLATE [NAME]} (1.26.0). */
+    private void instance(CommandSender sender, String label, String[] args) {
+        Instances instances = plugin.instances();
+        String action = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "list";
+        switch (action) {
+            case "list" -> instances.list(sender);
+            case "edit" -> {
+                Boolean on = args.length == 4 ? Properties.bool(args[3].toLowerCase(Locale.ROOT)) : null;
+                if (on == null) { send(sender, "usage-instance", "label", label); return; }
+                String problem = instances.edit(args[2], on);
+                plugin.audit(sender, args[2], (problem == null ? "" : "FAILED ") + "/worlds " + String.join(" ", args));
+                send(sender, problem == null ? (on ? "instance-edit-started" : "instance-edit-ended") : problem, "world", args[2]);
+            }
+            case "close" -> {
+                if (args.length != 3) { send(sender, "usage-instance", "label", label); return; }
+                instances.delete(args[2], problem -> {
+                    plugin.audit(sender, args[2], (problem == null ? "" : "FAILED ") + "/worlds " + String.join(" ", args));
+                    send(sender, problem == null ? "instance-deleted" : problem, "world", args[2]);
+                });
+            }
+            default -> {
+                if (args.length > 3) { send(sender, "usage-instance", "label", label); return; }
+                String template = args[1], name = args.length > 2 ? args[2] : null;
+                instances.create(template, name, "", true, r -> {
+                    plugin.audit(sender, template, (r.error() == null ? "" : "FAILED ") + "/worlds " + String.join(" ", args));
+                    if (r.error() != null) { send(sender, r.error(), "world", template, "template", template, "max", instances.maxCount()); return; }
+                    send(sender, "instance-created", "world", r.world().getName(), "template", template, "seconds", instances.emptySeconds());
+                    if (sender instanceof Player p && p.hasPermission(USE_NODE)) plugin.teleports().send(p, Teleports.spawn(r.world(), plugin.settings(r.world())), ok -> {});
+                });
+            }
+        }
     }
 
     private void destructive(CommandSender sender, String[] args, String label, boolean delete) {
@@ -374,6 +478,82 @@ final class WorldsCommand {
                 "removed", before.stream().filter(p -> !after.contains(p)).map(PlayerState.Part::id).toList());
     }
 
+    /** {@code /worlds groups selftest} (1.25.0): see {@link GroupSelfTest}. */
+    void selfTest(CommandSender sender) {
+        var codec = plugin.core().compat().items();
+        org.bukkit.inventory.ItemStack sword = new org.bukkit.inventory.ItemStack(org.bukkit.Material.DIAMOND_SWORD);
+        var meta = sword.getItemMeta();
+        if (meta != null) { meta.setDisplayName("Selftest"); sword.setItemMeta(meta); }
+        org.bukkit.inventory.ItemStack[] sample = {sword, new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE, 64), null, new org.bukkit.inventory.ItemStack(org.bukkit.Material.SHIELD)};
+        var items = GroupSelfTest.items(stacks -> BukkitLivePlayer.encode(codec, stacks), text -> BukkitLivePlayer.decode(codec, text), sample,
+                (a, b) -> a == null || a.getType().isAir() ? b == null || b.getType().isAir() : b != null && a.isSimilar(b) && a.getAmount() == b.getAmount());
+        java.util.List<GroupSelfTest.Check> checks = GroupSelfTest.run(plugin.owner().getDataFolder().toPath().resolve("groups"), plugin.core().data().files(), items);
+        boolean all = checks.stream().allMatch(GroupSelfTest.Check::ok);
+        send(sender, all ? "selftest-ok" : "selftest-failed", "count", checks.size());
+        for (GroupSelfTest.Check c : checks) send(sender, c.ok() ? "selftest-pass" : "selftest-fail", "name", c.name(), "detail", c.detail());
+        plugin.owner().getLogger().info("Group self-test: " + (all ? "all passed" : "FAILED") + " " + checks);
+    }
+
+    /** {@code /worlds groups snapshots PLAYER}: earlier states of an online player, newest first, numbered (1.26.0). */
+    private void snapshots(CommandSender sender, String label, String[] args) {
+        org.bukkit.OfflinePlayer target = args.length == 3 ? known(args[2]) : null;
+        if (target == null) { send(sender, args.length == 3 ? "snapshot-offline" : "usage-snapshots", "label", label, "player", args.length == 3 ? args[2] : ""); return; }
+        List<StateStore.Snapshot> all = plugin.stateStore().snapshots(target.getUniqueId());
+        if (all.isEmpty()) { send(sender, "snapshot-none", "player", target.getName()); return; }
+        send(sender, "snapshot-header", "player", target.getName(), "count", all.size());
+        for (int i = 0; i < all.size(); i++) send(sender, "snapshot-line", "number", i + 1, "group", all.get(i).group(), "time", snapshotTime(all.get(i).savedAt()));
+        send(sender, "snapshot-hint", "label", label, "player", target.getName());
+    }
+
+    /** An online player by exact name, else a player who has played here (name ignoring case), else null. */
+    org.bukkit.OfflinePlayer known(String name) {
+        Player online = plugin.owner().getServer().getPlayerExact(name);
+        if (online != null) return online;
+        for (org.bukkit.OfflinePlayer p : plugin.owner().getServer().getOfflinePlayers())
+            if (p.getName() != null && p.getName().equalsIgnoreCase(name)) return p;
+        return null;
+    }
+
+    static String snapshotTime(long millis) {
+        return java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()));
+    }
+
+    /** {@code /worlds groups restore PLAYER NUMBER|GROUP/MILLIS} (1.26.0). */
+    private void restore(CommandSender sender, String label, String[] args) {
+        if (args.length != 4) { send(sender, "usage-snapshots", "label", label); return; }
+        org.bukkit.OfflinePlayer known = known(args[2]);
+        if (known == null) { send(sender, "snapshot-offline", "player", args[2]); return; }
+        StateStore.Snapshot snapshot = pickSnapshot(plugin.stateStore().snapshots(known.getUniqueId()), args[3]);
+        if (snapshot == null) { send(sender, "snapshot-unknown", "player", known.getName(), "id", args[3]); return; }
+        Player target = known.getPlayer();
+        if (target == null || !target.isOnline()) {
+            // 1.26.0: an offline player gets it at the next join (before the group check)
+            try { plugin.pending().restoreOnJoin(known.getUniqueId(), snapshot); }
+            catch (java.io.IOException failure) {
+                plugin.owner().getLogger().log(java.util.logging.Level.WARNING, "Could not keep the snapshot " + snapshot.id() + " for " + known.getName(), failure);
+                send(sender, "snapshot-failed");
+                return;
+            }
+            plugin.audit(sender, known.getName(), "/worlds groups restore " + known.getName() + " " + snapshot.id() + " (at the next join)");
+            send(sender, "snapshot-queued", "player", known.getName(), "group", snapshot.group(), "time", snapshotTime(snapshot.savedAt()));
+            return;
+        }
+        String problem = plugin.rules().restore(target, snapshot);
+        plugin.audit(sender, target.getName(), (problem == null ? "" : "FAILED ") + "/worlds groups restore " + target.getName() + " " + snapshot.id());
+        send(sender, problem == null ? "snapshot-restored" : problem, "player", target.getName(), "group", snapshot.group(), "time", snapshotTime(snapshot.savedAt()));
+    }
+
+    /** A snapshot by its number in the list (1 = newest) or its id {@code group/millis}; null when there is none. */
+    static StateStore.Snapshot pickSnapshot(List<StateStore.Snapshot> all, String id) {
+        try {
+            int number = Integer.parseInt(id);
+            return number >= 1 && number <= all.size() ? all.get(number - 1) : null;
+        } catch (NumberFormatException notNumber) {
+            for (StateStore.Snapshot s : all) if (s.id().equalsIgnoreCase(id)) return s;
+            return null;
+        }
+    }
+
     private void groups(CommandSender sender) {
         Map<String, List<String>> groups = new TreeMap<>();
         groups.computeIfAbsent(plugin.defaultGroup(), g -> new ArrayList<>());
@@ -387,12 +567,13 @@ final class WorldsCommand {
         var choices = plugin.manager().generators().choices();
         if (choices.isEmpty()) { send(sender, "generators-none"); return; }
         send(sender, "generators-header", "count", choices.size());
-        for (Generators.Choice choice : choices) send(sender, choice.preset() ? "generators-preset" : "generators-plugin", "value", choice.value(), "name", choice.label());
+        for (Generators.Choice choice : choices) send(sender, choice.preset() ? "generators-preset" : "generators-plugin", "value", choice.value(), "name", choice.label(key -> plugin.lang().plain(sender, key)));
     }
 
     private void properties(CommandSender sender) { send(sender, "properties-list", "keys", String.join(", ", Properties.KEYS)); }
 
     private void help(CommandSender sender, String label) {
+        if (plugin.folia()) { send(sender, "help-folia", "label", label); return; }
         send(sender, "help-player", "label", label);
         if (sender.hasPermission("vystormworlds.admin")) send(sender, "help-admin", "label", label);
     }
@@ -424,16 +605,56 @@ final class WorldsCommand {
                 };
             }
             if (args.length == 3 && sub.equals("unload") && admin) return List.of("confirm");
+            if (args.length == 2 && sub.equals("groups") && admin) return List.of("preview", "selftest", "snapshots", "restore");
+            if (args.length == 3 && sub.equals("groups") && admin && List.of("snapshots", "restore").contains(args[1].toLowerCase(Locale.ROOT))) {
+                for (Player p : plugin.owner().getServer().getOnlinePlayers()) options.add(p.getName());
+                return options;
+            }
             if (args.length == 2 && sub.equals("arrival")) return List.of("spawn", "last", "title");
             if (args.length == 3 && sub.equals("arrival") && args[1].equalsIgnoreCase("title")) return List.of("on", "off");
+            if (sub.equals("instance") && admin) {
+                if (args.length == 2) {
+                    options.addAll(List.of("list", "edit", "close"));
+                    for (WorldSettings w : plugin.registry().all()) if (w.template) options.add(w.name);
+                } else if (args.length == 3 && args[1].equalsIgnoreCase("edit")) {
+                    for (WorldSettings w : plugin.registry().all()) if (w.template) options.add(w.name);
+                } else if (args.length == 3 && args[1].equalsIgnoreCase("close")) {
+                    for (WorldSettings w : plugin.registry().all()) if (w.temporary) options.add(w.name);
+                } else if (args.length == 4 && args[1].equalsIgnoreCase("edit")) options.addAll(List.of("on", "off"));
+                return options;
+            }
+            if (sub.equals("reset") && admin) {
+                if (args.length == 2) for (WorldSettings w : plugin.registry().all()) { if (!w.template && !w.serverWorld) options.add(w.name); }
+                else if (args.length == 3) for (WorldSettings w : plugin.registry().all()) if (w.template) options.add(w.name);
+                return options;
+            }
             if (args.length == 2 && sub.equals("favorite") && sender instanceof Player p && p.hasPermission("vystormworlds.use"))
                 return plugin.menus().selectable(p).stream().map(w -> w.name).toList();
-            if (args.length == 2 && List.of("tp", "info", "load", "unload", "delete", "regen", "clone", "set", "edit", "settings", "link").contains(sub)) {
+            if (args.length == 3 && sub.equals("move") && admin) {
+                for (WorldSettings w : plugin.registry().all()) if (WorldManager.loaded(w.name) != null && !w.name.equalsIgnoreCase(args[1])) options.add(w.name);
+                return options;
+            }
+            if (args.length == 2 && sub.equals("move") && admin) {
+                for (World w : plugin.owner().getServer().getWorlds()) if (!w.getPlayers().isEmpty()) options.add(w.getName());
+                return options;
+            }
+            if (args.length == 2 && List.of("tp", "info", "load", "unload", "delete", "regen", "clone", "set", "edit", "settings", "link", "zones", "generator", "height").contains(sub)) {
                 for (WorldSettings w : plugin.registry().all()) if (admin || !w.hidden && sub.equals("tp")) options.add(w.name);
             } else if (args.length == 2 && sub.equals("import") && admin) {
                 for (WorldPaths.Candidate c : plugin.manager().paths().candidates(plugin.usedNames())) options.add(c.name());
+                if (MultiverseImport.present(plugin.migration().pluginsFolder())) options.add("multiverse");
+            } else if (args.length == 3 && sub.equals("import") && admin && args[1].equalsIgnoreCase("multiverse")) {
+                options.add("apply");
             } else if (args.length == 3 && sub.equals("tp") && admin) {
                 for (Player p : plugin.owner().getServer().getOnlinePlayers()) options.add(p.getName());
+            } else if (args.length >= 3 && sub.equals("generator") && admin) {
+                options.addAll(GeneratorSwitch.complete(args, plugin.manager().generators().choices().stream().map(Generators.Choice::value).toList()));
+            } else if (args.length >= 2 && sub.equals("pregen") && admin) {
+                options.addAll(WorldPregen.complete(args, rootWorlds()));
+            } else if (args.length >= 3 && sub.equals("height") && admin) {
+                options.addAll(DeepHeight.complete(args));
+            } else if (args.length >= 3 && sub.equals("zones") && admin) {
+                options.addAll(WorldZones.complete(args, plugin.manager().generators().choices().stream().map(Generators.Choice::value).toList()));
             } else if (args.length == 3 && sub.equals("set") && admin) {
                 options.addAll(Properties.KEYS);
             } else if (args.length == 4 && sub.equals("set") && admin) {
@@ -476,7 +697,7 @@ final class WorldsCommand {
             "link", Map.of(2, List.of("nether", "end"), 3, List.of("none")),
             "regen", Map.of(2, List.of("same", "random")));
     private static final List<String> SUBS = List.of("menu", "tp", "spawn", "arrival", "favorite", "favorites", "admin", "list", "info", "groups", "create", "import", "load", "unload",
-            "delete", "regen", "clone", "set", "edit", "settings", "setspawn", "link", "generators", "reload", "template", "visit", "leave");
+            "delete", "regen", "clone", "set", "edit", "settings", "setspawn", "link", "generators", "generator", "height", "zones", "pregen", "reload", "template", "visit", "leave", "move", "instance", "reset");
     /** Subcommands the old executor ran without looking at further words. */
     private static final List<String> NO_ARGS = List.of("menu", "spawn", "favorites", "list", "setspawn", "generators", "leave");
     private static final List<String> PLAYER_ONLY = List.of("menu", "spawn", "arrival", "favorite", "favorites", "edit", "settings", "setspawn", "visit", "leave");
@@ -491,7 +712,7 @@ final class WorldsCommand {
      */
     static CommandSpec commandSpec(WorldsCommand c) {
         CommandSpec.Builder root = CommandSpec.command("worlds").aliases("vw", "mvw")
-                .arg(Arg.word("world").optional().suggests((ctx, prefix) -> c.rootWorlds()))
+                .arg(Arg.word("world").optional().suggests((ctx, prefix) -> rootChoices(c.rootWorlds(), ctx.sender())))
                 .arg(Arg.greedy("extra").optional().suggests(List.of()))
                 .executes(ctx -> c.run(ctx.sender(), ctx.label(), canonical(ctx)));
         for (String id : SUBS) {
@@ -543,6 +764,16 @@ final class WorldsCommand {
         }
         return out;
     }
+
+    /** Root completion: visible worlds plus the add-on subcommands this sender may use (1.26.0). */
+    static List<String> rootChoices(List<String> worlds, CommandSender sender) {
+        List<String> out = new ArrayList<>(worlds == null ? List.of() : worlds);
+        if (sender != null) out.addAll(VystormWorldsApi.subcommands(sender));
+        return out;
+    }
+
+    /** Whether {@code /worlds NAME} is a built-in subcommand (add-ons may not take these names). */
+    static boolean builtIn(String name) { return SUBS.contains(name); }
 
     /** {@code /worlds WORLD}: the loaded, visible worlds (subcommands are offered by Core). */
     List<String> rootWorlds() {
