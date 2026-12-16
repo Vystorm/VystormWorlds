@@ -1,3 +1,7 @@
+## 1.26.1 — 2026-12-16
+
+- Game mode profiles: when a player's game mode changed, the swap to the other profile came one tick later. Items the player got in that tick (a command or a plugin giving items right after `/gamemode survival`) were saved into the profile of the old mode and were missing from the new one. The swap now happens with the game mode change itself.
+
 ## 1.26.0 — 2026-12-15
 
 - Idle unload leaves worlds alone that hold chunks loaded on purpose (`/forceload` or a plugin chunk ticket). Before, it unloaded the host worlds of Vystorm Virtual Worlds after 15 minutes, and farms there stopped learning.

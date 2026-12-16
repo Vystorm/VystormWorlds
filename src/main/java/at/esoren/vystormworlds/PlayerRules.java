@@ -453,7 +453,13 @@ final class PlayerRules implements Listener {
     }
 
     /** Swaps the player's group state if it does not belong to the group of their world. */
-    boolean reconcile(Player player) {
+    boolean reconcile(Player player) { return reconcile(player, player.getGameMode()); }
+
+    /**
+     * As {@link #reconcile(Player)}, for the game mode the player has or is about to have: the game mode change event
+     * (1.26.1) swaps for the new mode while the inventory still belongs to the old one.
+     */
+    boolean reconcile(Player player, GameMode mode) {
         if (!plugin.owner().getConfig().getBoolean("groups.enabled", true) || player.isDead() || !player.isOnline()) return true;
         // worlds.yml unreadable: every world would look like the default group, so leave inventories alone until it is fixed
         if (plugin.registry().error() != null && plugin.registry().all().isEmpty()) return true;
@@ -463,7 +469,7 @@ final class PlayerRules implements Listener {
         if (player.hasPermission(GROUP_BYPASS)) return true;
         Set<PlayerState.Part> parts = parts();
         // 1.26.0: an add-on (Virtual Worlds) may decide the group of the place the player stands in
-        String target = profile(VystormWorldsApi.resolvedGroup(player, player.getLocation()).orElseGet(() -> groupOf(world)), player.getGameMode(), gameModeProfiles());
+        String target = profile(VystormWorldsApi.resolvedGroup(player, player.getLocation()).orElseGet(() -> groupOf(world)), mode, gameModeProfiles());
         GroupSwitcher.Result result = plugin.switcher().switchTo(new BukkitLivePlayer(player, stampKey, plugin.core().compat()), target, parts, System.currentTimeMillis());
         if (result.brokenSetAside()) {
             plugin.owner().getLogger().severe("Group file " + target + " of " + player.getName() + " was unreadable and set aside as .broken-*; the player starts fresh in this group. Check plugins/VystormWorlds/groups/" + player.getUniqueId());
@@ -553,10 +559,14 @@ final class PlayerRules implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void gameModeChanged(PlayerGameModeChangeEvent event) {
         Player player = event.getPlayer();
+        // 1.26.1: game mode profiles swap the state inside the group at once, while the inventory still belongs to the
+        // old mode. 1.26.0 swapped a tick later: whatever the player got in the meantime (a command or plugin giving
+        // items right after the mode change) was saved into the old mode's profile and vanished from the new one.
+        if (gameModeProfiles()) reconcile(player, event.getNewGameMode());
         plugin.sched().entityLater(player, 1L, () -> {
             if (!player.isOnline()) return;
             applyFlight(player, plugin.settings(player.getWorld()));
-            // 1.26.0: game mode profiles swap the state inside the group
+            // safety net: nothing to do when the swap above matched (a change the event did not report, a busy swap)
             if (gameModeProfiles()) reconcile(player);
         });
     }
