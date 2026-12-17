@@ -1,3 +1,12 @@
+## 1.26.2 — 2026-12-17
+
+- Everything is on by default again (with Vystorm Core 0.85.0 or newer): a new install starts with all features on, exactly as shipped, and there is no "click to set it up" line any more. Switch off what you do not want in `/vadmin features VystormWorlds` or in the setup wizard (`/vadmin setup VystormWorlds`), which is now optional. Noisy chat messages are off by default. A server that installed this plugin with Core 0.84.0 and never changed it gets its features switched on once when Core 0.85.0 starts; anything you chose yourself stays as it is.
+- Generator zones with TerraformGenerator: the server crashed when TerraformGenerator's structures (ancient cities) were placed in chunks near a zone edge, because TerraformGenerator only works on the server's own region. Its populator now runs only in chunks that are wholly its own, and a populator of another plugin that fails near an edge can no longer stop the server.
+- Generator switch and joining old land (`/worlds generator ... from`, zone changes in a world that was already played): the background job no longer asks the disk on the main thread whether a chunk exists. With a slow generator plugin the server stood still for 20 to 30 seconds after a restart.
+- Zones in a world whose own generator makes no land (VoidGen and other void generators): `/worlds zones` refused only the zone generators, so the change was saved and the whole world stayed unloaded after the restart. The world's own generator is now tried too, and the change is refused at once with the reason.
+- Inside: the code is split into smaller parts by feature, the way Vystorm Core is. Apart from the points above, commands, permissions, configs and saved data stay the same.
+- Requires Vystorm Core 0.84.0 or newer.
+
 ## 1.26.1 — 2026-12-16
 
 - Game mode profiles: when a player's game mode changed, the swap to the other profile came one tick later. Items the player got in that tick (a command or a plugin giving items right after `/gamemode survival`) were saved into the profile of the old mode and were missing from the new one. The swap now happens with the game mode change itself.

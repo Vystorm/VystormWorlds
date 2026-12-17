@@ -35,24 +35,41 @@ public final class ZoneGenerator extends ChunkGenerator {
         boolean joined() { return edges.length > 0; }
     }
 
-    private static final int WORLD = -1;
+    static final int WORLD = -1;
 
-    private final ZoneSet set;
-    private final Source world;
-    private final List<Source> sources;
-    private final ZoneBiomes biomes;
-    private final Function<Material, BlockData> data;
-    private final Function<String, BlockData> parsed;
-    private volatile State state;
+    final ZoneSet set;
+    final Source world;
+    final List<Source> sources;
+    final ZoneBiomes biomes;
+    final Function<Material, BlockData> data;
+    final Function<String, BlockData> parsed;
+    volatile State state;
     /** Vanilla ground of chunks between their noise and their caves step. */
-    private final Map<Long, EdgePainter.Ground> vanillaGround = new ConcurrentHashMap<>();
-    private final AtomicLong joinedChunks = new AtomicLong(), joinedNanos = new AtomicLong();
-    private final Map<ChunkGenerator, SlowTerrain> slow = new java.util.LinkedHashMap<>();
-    private volatile Wait wait = Wait.NONE;
+    final Map<Long, EdgePainter.Ground> vanillaGround = new ConcurrentHashMap<>();
+    final AtomicLong joinedChunks = new AtomicLong(), joinedNanos = new AtomicLong();
+    final Map<ChunkGenerator, SlowTerrain> slow = new java.util.LinkedHashMap<>();
+    volatile Wait wait = Wait.NONE;
+
+    final ZoneReadiness readiness = new ZoneReadiness(this);
+    final ZoneTrial trials = new ZoneTrial(this);
+    final ZoneJoin joins = new ZoneJoin(this);
 
     /** @param sources one per zone of {@code set}, in its order */
     public ZoneGenerator(ZoneSet set, Source world, List<Source> sources) {
         this(set, world, sources, cached(Material::createBlockData), org.bukkit.Bukkit::createBlockData);
+    }
+
+    /**
+     * For {@link #trial} of the world's own generator alone, before a world that has none gets its first zones: a
+     * generator that makes no ground (a void generator) cannot be joined to the land of the zones.
+     */
+    public static ZoneGenerator ownTrial(ZoneSet set, Source world) {
+        return ownTrial(set, world, cached(Material::createBlockData), org.bukkit.Bukkit::createBlockData);
+    }
+
+    static ZoneGenerator ownTrial(ZoneSet set, Source world, Function<Material, BlockData> data, Function<String, BlockData> parsed) {
+        if (set.zones().isEmpty()) throw new IllegalArgumentException("no zones");
+        return new ZoneGenerator(set.withZones(List.of(set.zones().getFirst())), world, List.of(new Source(null, null)), data, parsed);
     }
 
     ZoneGenerator(ZoneSet set, Source world, List<Source> sources, Function<Material, BlockData> data, Function<String, BlockData> parsed) {
@@ -82,7 +99,7 @@ public final class ZoneGenerator extends ChunkGenerator {
     /** Told (any thread) about a chunk that had to be made without its joined edge; {@link #rejoin} finishes it later. */
     public interface Unjoined { void made(int chunkX, int chunkZ); }
 
-    private volatile Unjoined unjoined = (x, z) -> { };
+    volatile Unjoined unjoined = (x, z) -> { };
 
     public void onUnjoined(Unjoined unjoined) { this.unjoined = unjoined; }
 
@@ -108,7 +125,7 @@ public final class ZoneGenerator extends ChunkGenerator {
     // ------------------------------------------------------------------ state per world
 
     /** Everything that needs the seed and the server's terrain, made on first use. */
-    private final class State {
+    final class State {
         final EdgeShape[] edges;
         final EdgePainter[] painters;
         final Heights[] heights;
@@ -138,7 +155,7 @@ public final class ZoneGenerator extends ChunkGenerator {
     }
 
     /** A land under a roof as the edges see it: the top of its lid, without the sky holes. */
-    private record RoofHeights(Roofed roof) implements Heights {
+    record RoofHeights(Roofed roof) implements Heights {
         @Override public int floor(int x, int z) { return roof.roofTop(x, z); }
         @Override public int water(int x, int z) { return roof.roofTop(x, z); }
         @Override public Roofed roofed(int x, int z) { return roof; }
@@ -146,7 +163,7 @@ public final class ZoneGenerator extends ChunkGenerator {
     }
 
     /** The world joined with the zones from {@code first} on, as the zones above them see it. */
-    private final class Joined implements Heights {
+    final class Joined implements Heights {
         private final State state;
         private final int first;
 
@@ -195,7 +212,7 @@ public final class ZoneGenerator extends ChunkGenerator {
     }
 
     /** Heights of a plugin generator: its own answer, or (if it has none) read from its chunks. */
-    private final class PluginHeights implements Heights {
+    final class PluginHeights implements Heights {
         private final WorldInfo info;
         private final ChunkGenerator generator;
         private volatile boolean silent, checked;
@@ -247,7 +264,7 @@ public final class ZoneGenerator extends ChunkGenerator {
         }
     }
 
-    private State state(WorldInfo info) {
+    State state(WorldInfo info) {
         State known = state;
         if (known != null) return known;
         synchronized (this) {
@@ -263,12 +280,12 @@ public final class ZoneGenerator extends ChunkGenerator {
     // ------------------------------------------------------------------ who owns what
 
     /** Edge lines need only the seed, not the heights, so biomes can ask before the world is ready. */
-    private volatile EdgeShape[] lines;
+    volatile EdgeShape[] lines;
 
     /** The world this generator works for, once the server has named it. */
-    private volatile WorldInfo named;
+    volatile WorldInfo named;
 
-    private EdgeShape[] lines(WorldInfo info) {
+    EdgeShape[] lines(WorldInfo info) {
         EdgeShape[] known = lines;
         if (known != null) return known;
         named = info;
@@ -371,91 +388,23 @@ public final class ZoneGenerator extends ChunkGenerator {
         return new int[] {(chunkX << 4) - around, (chunkZ << 4) - around, (chunkX << 4) + 15 + around, (chunkZ << 4) + 15 + around};
     }
 
-    private static final int[] NOTHING = new int[0];
-    private final Map<ChunkGenerator, Map<Long, int[]>> boxes = new ConcurrentHashMap<>();
+    static final int[] NOTHING = new int[0];
+    final Map<ChunkGenerator, Map<Long, int[]>> boxes = new ConcurrentHashMap<>();
 
-    /** The blocks a slow generator has to have ready for a chunk, empty if none; remembered, it is asked again and again. */
-    private int[] needed(WorldInfo info, ChunkGenerator generator, int chunkX, int chunkZ) {
-        Map<Long, int[]> known = boxes.computeIfAbsent(generator, g -> new ConcurrentHashMap<>());
-        int[] box = known.get(key(chunkX, chunkZ));
-        if (box != null) return box;
-        if (known.size() > 20_000) known.clear();
-        box = use(info, generator, chunkX, chunkZ);
-        known.put(key(chunkX, chunkZ), box = box == null ? NOTHING : box);
-        return box;
-    }
-
-    /** Slow land of one chunk at an edge: true when nothing has to be waited for. */
-    public boolean ready(WorldInfo info, int chunkX, int chunkZ) {
-        for (var entry : slow.entrySet()) {
-            int[] box = needed(info, entry.getKey(), chunkX, chunkZ);
-            if (box.length == 4 && !entry.getValue().ready(box)) return false;
-        }
-        return true;
-    }
-
-    /** Whether every edge within {@code reach} blocks of a place can be generated without waiting. */
-    public boolean readyAround(WorldInfo info, double x, double z, int reach) {
-        if (slow.isEmpty()) return true;
-        for (int[] chunk : edgeChunks(info, x, z, 128, 2 * reach / 128 + 1))
-            if (Math.hypot((chunk[0] << 4) - x, (chunk[1] << 4) - z) < reach + 64 && !ready(info, chunk[0], chunk[1])) return false;
-        return true;
-    }
-
-    /** Has the slow land of one chunk at an edge worked out ahead. */
-    public void prepare(WorldInfo info, int chunkX, int chunkZ, int rank) {
-        for (var entry : slow.entrySet()) {
-            int[] box = needed(info, entry.getKey(), chunkX, chunkZ);
-            if (box.length == 4 && !entry.getValue().ready(box)) entry.getValue().prepare(box, rank);
-        }
-    }
+    // slow land: what is ready, preparing it, edge chunks: ZoneReadiness
+    public boolean ready(WorldInfo info, int chunkX, int chunkZ) { return readiness.ready(info, chunkX, chunkZ); }
+    public boolean readyAround(WorldInfo info, double x, double z, int reach) { return readiness.readyAround(info, x, z, reach); }
+    public void prepare(WorldInfo info, int chunkX, int chunkZ, int rank) { readiness.prepare(info, chunkX, chunkZ, rank); }
+    void biomesOf(WorldInfo info, int x, int z) { readiness.biomesOf(info, x, z); }
+    boolean await(WorldInfo info, int x, int z) { return readiness.await(info, x, z); }
+    public List<int[]> edgeChunks(WorldInfo info, double x, double z, int step, int limit) { return readiness.edgeChunks(info, x, z, step, limit); }
 
     public boolean hasSlowTerrain() { return !slow.isEmpty(); }
 
     /** The server's step that writes the biomes of a chunk: up to 26.3, and since 26.4. */
-    private static final java.util.Set<String> BIOME_STEP = java.util.Set.of("fillBiomesFromNoise", "fillNoiseBiomesFromNoise");
-    private static final StackWalker WALKER = StackWalker.getInstance();
-    private final ThreadLocal<Long> asked = ThreadLocal.withInitial(() -> Long.MIN_VALUE);
-
-    /** Biomes are the first step in which a joined chunk needs its true land: wait here, but only when this very step asks. */
-    void biomesOf(WorldInfo info, int x, int z) {
-        if (slow.isEmpty() || asked.get() == key(x, z)) return;
-        asked.set(key(x, z));
-        if (!plan(info, x, z).joined() || ready(info, x, z)) return;
-        if (WALKER.walk(s -> s.limit(64).anyMatch(f -> BIOME_STEP.contains(f.getMethodName())))) await(info, x, z);
-        else asked.remove(); // a search for structures or biomes: a rough answer is enough, ask again next time
-    }
-
-    /** Waits for the slow land of a chunk; false if it was given up. */
-    private boolean await(WorldInfo info, int x, int z) {
-        if (slow.isEmpty() || ready(info, x, z)) return true;
-        long start = System.nanoTime();
-        prepare(info, x, z, 0);
-        while (!ready(info, x, z)) {
-            if (!wait.on(x, z, (System.nanoTime() - start) / 1_000_000)) return false;
-            try { Thread.sleep(50); }
-            catch (InterruptedException stop) { Thread.currentThread().interrupt(); throw new IllegalStateException("stopped while waiting for land", stop); }
-        }
-        return true;
-    }
-
-    /** Chunks at the edges near a place, the nearest first: at most {@code limit} places on each edge, {@code step} blocks apart. */
-    public List<int[]> edgeChunks(WorldInfo info, double x, double z, int step, int limit) {
-        List<int[]> list = new ArrayList<>();
-        EdgeShape[] lines = lines(info);
-        for (int i = 0; i < lines.length; i++) {
-            double far = Math.abs(lines[i].zone.distance(x, z)) + step * (limit + 1.0);
-            List<Outline.EdgePoint> points = new ArrayList<>(lines[i].zone.edgePoints(x, z, step, far));
-            points.sort(java.util.Comparator.comparingDouble(p -> Math.hypot(p.x() - x, p.z() - z)));
-            for (Outline.EdgePoint p : points.subList(0, Math.min(limit, points.size())))
-                for (int side = -1; side <= 1; side++) {
-                    double off = side * (lines[i].half + lines[i].wobble() * 0.6);
-                    list.add(new int[] {(int) Math.floor(p.x() + p.nx() * off) >> 4, (int) Math.floor(p.z() + p.nz() * off) >> 4});
-                }
-        }
-        list.sort(java.util.Comparator.comparingDouble(c -> Math.hypot((c[0] << 4) - x, (c[1] << 4) - z)));
-        return list;
-    }
+    static final java.util.Set<String> BIOME_STEP = java.util.Set.of("fillBiomesFromNoise", "fillNoiseBiomesFromNoise");
+    static final StackWalker WALKER = StackWalker.getInstance();
+    final ThreadLocal<Long> asked = ThreadLocal.withInitial(() -> Long.MIN_VALUE);
 
     // ------------------------------------------------------------------ can a generator take part at all
 
@@ -464,57 +413,13 @@ public final class ZoneGenerator extends ChunkGenerator {
         public enum Reason { FAILS, NO_GROUND, TOO_HIGH }
     }
 
-    /** Lets every ordinary generator build a few chunks of its zone on trial (nothing is written to the world). */
-    public Problem trial(WorldInfo info) {
-        java.util.Set<ChunkGenerator> known = new java.util.HashSet<>();
-        for (int i = WORLD; i < sources.size(); i++) {
-            Source source = source(i);
-            if (source.vanilla() || slow.containsKey(source.generator()) || !known.add(source.generator())) continue;
-            int empty = 0, cut = 0, all = 0;
-            for (int[] chunk : trialChunks(info, i)) {
-                int cx = chunk[0], cz = chunk[1];
-                EdgePainter.Ground ground;
-                try { ground = EdgePainter.Ground.of(build(info, source.generator(), cx, cz)); }
-                catch (RuntimeException | LinkageError failure) {
-                    Throwable root = failure;
-                    while (root.getCause() != null && root.getCause() != root) root = root.getCause();
-                    return new Problem(i, Problem.Reason.FAILS, root.getMessage() == null ? root.getClass().getSimpleName() : root.getMessage());
-                }
-                for (int floor : ground.floor()) {
-                    all++;
-                    if (floor <= info.getMinHeight() + 1) empty++;
-                    if (floor >= info.getMaxHeight() - 1) cut++;
-                }
-            }
-            if (empty * 4 > all) return new Problem(i, Problem.Reason.NO_GROUND, "");
-            if (cut * 20 > all) return new Problem(i, Problem.Reason.TOO_HIGH, "");
-        }
-        return null;
-    }
-
-    /** A few chunks of a zone, from close to its edge to far inside. */
-    private List<int[]> trialChunks(WorldInfo info, int zone) {
-        List<int[]> list = new ArrayList<>();
-        if (zone != WORLD) for (Outline.EdgePoint p : lines(info)[zone].zone.edgePoints(0, 0, 1024, Math.abs(lines(info)[zone].zone.distance(0, 0)) + 3000)) {
-            double in = 2 * set.width() + 150.0 * list.size(), x = p.x() + p.nx() * in, z = p.z() + p.nz() * in;
-            if (pureOwner(info, x, z) == zone) list.add(new int[] {(int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4});
-            if (list.size() == 6) break;
-        }
-        for (int n = 0; list.size() < 6; n++) list.add(new int[] {61 * (n - 2) + 7, 43 * (n * n % 5) - 50});
-        return list;
-    }
-
-    /** Lowest ground of the two sides at a place in a strip, for structures that reach under it. */
-    public int lowestGround(WorldInfo info, int x, int z) {
-        State state = state(info);
-        int lowest = state.worldHeights.floor(x, z);
-        for (Heights heights : state.heights) lowest = Math.min(lowest, heights.floor(x, z));
-        return lowest;
-    }
+    // trying the zones' generators before the first chunk: ZoneTrial
+    public Problem trial(WorldInfo info) { return trials.trial(info); }
+    public int lowestGround(WorldInfo info, int x, int z) { return trials.lowestGround(info, x, z); }
 
     // ------------------------------------------------------------------ what the server does itself
 
-    private interface Ask { boolean of(ChunkGenerator generator); }
+    interface Ask { boolean of(ChunkGenerator generator); }
 
     private boolean ask(WorldInfo info, int x, int z, boolean terrain, Ask ask) {
         Plan plan = plan(info, x, z);
@@ -526,7 +431,7 @@ public final class ZoneGenerator extends ChunkGenerator {
         return false;
     }
 
-    private boolean usesVanilla(Plan plan) {
+    boolean usesVanilla(Plan plan) {
         if (source(plan.bottom).vanilla()) return true;
         for (int edge : plan.edges) if (source(edge).vanilla()) return true;
         return false;
@@ -579,173 +484,17 @@ public final class ZoneGenerator extends ChunkGenerator {
         joinedChunks.incrementAndGet();
     }
 
-    /** Emergency: the land of one generator that need not be waited for, without an edge. */
-    private boolean oneSide(WorldInfo info, Plan plan, int x, int z, ChunkData chunk) {
-        if (usesVanilla(plan)) return true; // it is there already
-        ChunkGenerator quick = slow.containsKey(source(plan.bottom).generator()) ? null : source(plan.bottom).generator();
-        for (int edge : plan.edges) if (quick == null && !slow.containsKey(source(edge).generator())) quick = source(edge).generator();
-        if (quick == null) return false;
-        ChunkBuffer land = build(info, quick, x, z);
-        for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = chunk.getMinHeight(); y < chunk.getMaxHeight(); y++) chunk.setBlock(bx, y, bz, land.block(bx, y, bz));
-        return true;
-    }
-
-    /**
-     * Gives a chunk that was made without its joined edge (the server thread itself waited for it, see {@link Wait}) its
-     * edge, once the land of every side is ready: the joined chunk is worked out again, exactly as generation would have
-     * made it. With vanilla land on one side the chunk itself is that land and every block the join changes is written.
-     * Between plugin generators only the blocks where the joined chunk differs from the one-sided chunk made back then are
-     * written, so trees and other decorations the chunk got since stay. Server thread; the chunk must be loaded.
-     *
-     * @return blocks written, or -1 while the land is not ready yet
-     */
-    public int rejoin(World world, int x, int z) {
-        Plan plan = plan(world, x, z);
-        if (!plan.joined()) return 0;
-        if (!ready(world, x, z)) return -1;
-        org.bukkit.Chunk live = world.getChunkAt(x, z);
-        org.bukkit.ChunkSnapshot snap = live.getChunkSnapshot(false, false, false);
-        int min = world.getMinHeight(), max = world.getMaxHeight();
-        ChunkBuffer buffer = new ChunkBuffer(min, max, data, (bx, y, bz) -> snap.getBiome(bx, y, bz));
-        boolean vanilla = usesVanilla(plan);
-        // the land of a plugin generator is made again; only vanilla land comes from the chunk (it cannot be made twice)
-        if (vanilla) for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = min; y < max; y++) {
-            BlockData block = snap.getBlockData(bx, y, bz);
-            if (!Terrain.air(block.getMaterial())) buffer.setBlock(bx, y, bz, block);
-        }
-        vanillaGround.remove(key(x, z));
-        ChunkBuffer base = null;
-        if (!vanilla) {
-            base = new ChunkBuffer(min, max, data, (bx, y, bz) -> snap.getBiome(bx, y, bz));
-            if (!oneSide(world, plan, x, z, base)) base = null; // no one-sided land was made back then: the chunk is compared as it is
-        }
-        join(world, plan, x, z, buffer);
-        int written = 0;
-        for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = min; y < max; y++) {
-            BlockData want = buffer.block(bx, y, bz), have = base != null ? base.block(bx, y, bz) : snap.getBlockData(bx, y, bz);
-            if (want.equals(have) || Terrain.air(want.getMaterial()) && Terrain.air(have.getMaterial())) continue;
-            live.getBlock(bx, y, bz).setBlockData(want, false);
-            written++;
-        }
-        return written;
-    }
-
-    private VanillaTerrain vanillaTerrain(State state) {
-        for (int i = WORLD; i < sources.size(); i++) if (state.heights(i) instanceof VanillaTerrain found) return found;
-        return null;
-    }
-
-    private EdgePainter.Ground uncarved(WorldInfo info, EdgePainter.Ground seen, int x, int z) {
-        VanillaTerrain terrain = vanillaTerrain(state(info));
-        if (terrain == null || !terrain.carvesAtOnce()) return seen;
-        return uncarved(seen, (bx, bz, ground) -> terrain.height((x << 4) + bx, (z << 4) + bz, ground));
-    }
+    // joining the land of two sides at an edge: ZoneJoin
+    boolean oneSide(WorldInfo info, Plan plan, int x, int z, ChunkData chunk) { return joins.oneSide(info, plan, x, z, chunk); }
+    public int rejoin(World world, int x, int z) { return joins.rejoin(world, x, z); }
+    EdgePainter.Ground uncarved(WorldInfo info, EdgePainter.Ground seen, int x, int z) { return joins.uncarved(info, seen, x, z); }
+    static EdgePainter.Ground uncarved(EdgePainter.Ground seen, Asked server) { return ZoneJoin.uncarved(seen, server); }
+    static EdgePainter.Ground ground(ChunkData chunk) { return ZoneJoin.ground(chunk); }
+    ChunkBuffer build(WorldInfo info, ChunkGenerator generator, int x, int z) { return joins.build(info, generator, x, z); }
+    void join(WorldInfo info, Plan plan, int x, int z, ChunkData chunk) { joins.join(info, plan, x, z, chunk); }
 
     /** The server's own height at a place of one chunk. */
     interface Asked { int height(int x, int z, boolean ground); }
-
-    /**
-     * The ground without caves and canyons that open at the surface. Asking the server for every column would take too
-     * long, so 16 places are asked first, and then only the columns that lie clearly below the land between them.
-     */
-    static EdgePainter.Ground uncarved(EdgePainter.Ground seen, Asked server) {
-        int[] real = new int[16];
-        for (int i = 0; i < 16; i++) real[i] = server.height((i & 3) * 5, (i >> 2) * 5, true);
-        int[] floor = seen.floor().clone(), water = seen.water().clone();
-        for (int i = 0; i < 256; i++) {
-            int x = i & 15, z = i >> 4, gx = Math.min(x / 5, 2), gz = Math.min(z / 5, 2), at = gz << 2 | gx;
-            double fx = (x - gx * 5) / 5.0, fz = (z - gz * 5) / 5.0;
-            double land = (real[at] * (1 - fx) + real[at + 1] * fx) * (1 - fz) + (real[at + 4] * (1 - fx) + real[at + 5] * fx) * fz;
-            if (floor[i] >= land - 2) continue;
-            floor[i] = Math.max(floor[i], server.height(x, z, true));
-            water[i] = Math.max(floor[i], server.height(x, z, false));
-        }
-        return new EdgePainter.Ground(floor, water);
-    }
-
-    private static EdgePainter.Ground ground(ChunkData chunk) {
-        int[] floor = new int[256], water = new int[256];
-        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-            int y = chunk.getMaxHeight() - 1, top = Integer.MIN_VALUE;
-            for (; y >= chunk.getMinHeight(); y--) {
-                Material type = chunk.getType(x, y, z);
-                if (Terrain.ground(type)) break;
-                if (top == Integer.MIN_VALUE && Terrain.watery(type)) top = y + 1;
-            }
-            floor[z << 4 | x] = y + 1;
-            water[z << 4 | x] = Math.max(y + 1, top);
-        }
-        return new EdgePainter.Ground(floor, water);
-    }
-
-    /** One generator's own chunk, as if the whole world were its. */
-    private ChunkBuffer build(WorldInfo info, ChunkGenerator generator, int x, int z) {
-        BiomeProvider provider = biomes.of(info, generator);
-        ChunkBuffer buffer = new ChunkBuffer(info.getMinHeight(), info.getMaxHeight(), data, (bx, y, bz) -> provider.getBiome(info, (x << 4) + bx, y, (z << 4) + bz));
-        long seed = ZoneNoise.hash(info.getSeed(), x, 1, z);
-        generator.generateNoise(info, new Random(seed), x, z, buffer);
-        generator.generateSurface(info, new Random(seed + 1), x, z, buffer);
-        generator.generateBedrock(info, new Random(seed + 2), x, z, buffer);
-        generator.generateCaves(info, new Random(seed + 3), x, z, buffer);
-        return buffer;
-    }
-
-    private void join(WorldInfo info, Plan plan, int x, int z, ChunkData chunk) {
-        State state = state(info);
-        ChunkBuffer vanilla = null;
-        EdgePainter.Ground vanillaLand = null;
-        if (usesVanilla(plan)) {
-            vanilla = ChunkBuffer.copy(chunk, data);
-            vanillaLand = vanillaLand(state, vanilla, vanillaGround.remove(key(x, z)), x, z);
-        }
-        ChunkBuffer current = source(plan.bottom).vanilla() ? vanilla : build(info, source(plan.bottom).generator(), x, z);
-        EdgePainter.Ground land = current == vanilla ? vanillaLand : lidded(state.heights(plan.bottom), EdgePainter.Ground.of(current), x, z);
-        for (int edge : plan.edges) {
-            ChunkBuffer above = source(edge).vanilla() ? vanilla : build(info, source(edge).generator(), x, z);
-            EdgePainter.Ground aboveLand = above == vanilla ? vanillaLand : lidded(state.heights[edge], EdgePainter.Ground.of(above), x, z);
-            ChunkBuffer out = new ChunkBuffer(chunk.getMinHeight(), chunk.getMaxHeight(), data, chunk::getBiome);
-            current = state.painters[edge].join(x, z, current, land, above, aboveLand, out);
-            land = EdgePainter.Ground.of(current);
-        }
-        for (int bz = 0; bz < 16; bz++) for (int bx = 0; bx < 16; bx++) {
-            for (int y = chunk.getMinHeight(); y < chunk.getMaxHeight(); ) {
-                BlockData block = current.block(bx, y, bz);
-                int from = y++;
-                if (vanilla == null ? Terrain.air(block.getMaterial()) : block == vanilla.block(bx, from, bz)) continue;
-                while (y < chunk.getMaxHeight() && current.block(bx, y, bz) == block) y++;
-                chunk.setRegion(bx, from, bz, bx + 1, y, bz + 1, block);
-            }
-        }
-    }
-
-    /** The ground of a land under a roof is the top of its lid, also where a sky hole opens it. */
-    private static EdgePainter.Ground lidded(Heights heights, EdgePainter.Ground seen, int x, int z) {
-        if (!(heights instanceof RoofHeights roof)) return seen;
-        for (int i = 0; i < 256; i++) {
-            int top = roof.floor((x << 4) + (i & 15), (z << 4) + (i >> 4));
-            seen.floor()[i] = Math.max(seen.floor()[i], top);
-            seen.water()[i] = Math.max(seen.water()[i], seen.floor()[i]);
-        }
-        return seen;
-    }
-
-    /** The ground before carvers dug into it: measured in the noise step, or asked again if the server stopped in between. */
-    private EdgePainter.Ground vanillaLand(State state, ChunkBuffer vanilla, EdgePainter.Ground before, int x, int z) {
-        EdgePainter.Ground land = before;
-        if (land == null) {
-            VanillaTerrain terrain = vanillaTerrain(state);
-            land = new EdgePainter.Ground(new int[256], new int[256]);
-            for (int i = 0; i < 256; i++) {
-                land.floor()[i] = terrain.height((x << 4) + (i & 15), (z << 4) + (i >> 4), true);
-                land.water()[i] = terrain.height((x << 4) + (i & 15), (z << 4) + (i >> 4), false);
-            }
-        }
-        for (int i = 0; i < 256; i++) { // surface rules may build higher (badlands spires, icebergs)
-            land.floor()[i] = Math.max(land.floor()[i], vanilla.floor(i & 15, i >> 4));
-            land.water()[i] = Math.max(land.water()[i], land.floor()[i]);
-        }
-        return land;
-    }
 
     // ------------------------------------------------------------------ the rest
 

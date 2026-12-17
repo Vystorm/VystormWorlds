@@ -650,7 +650,7 @@ final class WorldsCommand {
             } else if (args.length >= 3 && sub.equals("generator") && admin) {
                 options.addAll(GeneratorSwitch.complete(args, plugin.manager().generators().choices().stream().map(Generators.Choice::value).toList()));
             } else if (args.length >= 2 && sub.equals("pregen") && admin) {
-                options.addAll(WorldPregen.complete(args, rootWorlds()));
+                options.addAll(PregenCommand.complete(args, rootWorlds()));
             } else if (args.length >= 3 && sub.equals("height") && admin) {
                 options.addAll(DeepHeight.complete(args));
             } else if (args.length >= 3 && sub.equals("zones") && admin) {

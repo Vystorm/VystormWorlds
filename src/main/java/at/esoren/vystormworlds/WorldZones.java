@@ -47,12 +47,15 @@ final class WorldZones implements Listener {
     }
 
     /** Lets every generator of the zones make a few chunks of its land; nothing is written to the world. */
-    private static void trial(ZoneGenerator zones, World world) {
+    private static void trial(ZoneGenerator zones, World world) { trial(zones, world, world.getName()); }
+
+    /** @param own how the world's own generator is named in the reason */
+    private static void trial(ZoneGenerator zones, World world, String own) {
         ZoneGenerator.Problem problem;
         try { problem = zones.trial(world); }
         catch (RuntimeException | LinkageError failure) { problem = new ZoneGenerator.Problem(0, ZoneGenerator.Problem.Reason.FAILS, failure.toString()); }
         if (problem == null) return;
-        String who = problem.zone() < 0 ? world.getName() : zones.zones().zones().get(problem.zone()).generator();
+        String who = problem.zone() < 0 ? own : zones.zones().zones().get(problem.zone()).generator();
         throw switch (problem.reason()) {
             case FAILS -> new Refused("zones-trial-fails", who + " cannot make land in this world: " + problem.detail(), "generator", who, "detail", problem.detail());
             case NO_GROUND -> new Refused("zones-trial-ground", who + " makes floating islands or no land at all, which cannot be joined with normal land", "generator", who);
@@ -112,6 +115,13 @@ final class WorldZones implements Listener {
         List<Zone> list = new ArrayList<>();
         List<ZoneGenerator.Source> sources = new ArrayList<>();
         List<Zone> before = w.zones.active().zones();
+        // the world's own generator plugin must make ground too: one that makes no land (a void generator) was only
+        // refused when the world was loaded again, so the whole world stayed unloaded after the restart
+        if (before.isEmpty() && !zones.active().zones().isEmpty() && !w.generator.none() && landscape(w.generator.toString()) == null) {
+            Generators.Resolved own = generators.resolve(w.generator, w.biomeProvider, w.name);
+            if (own.failed()) throw new Refused("zones-trial-fails", own.error(), "generator", w.generator.toString(), "detail", own.error());
+            trial(ZoneGenerator.ownTrial(zones.active(), new ZoneGenerator.Source(own.generator(), own.biomes())), world, w.generator.toString());
+        }
         for (Zone zone : zones.active().zones()) {
             GeneratorSpec spec = GeneratorSpec.parse(zone.generator());
             if (spec.none() || landscape(zone.generator()) != null || before.stream().anyMatch(known -> known.generator().equals(zone.generator()))) continue;
@@ -226,7 +236,7 @@ final class WorldZones implements Listener {
         // 1.26.0: a world the server makes itself gets this plugin as its generator, so it makes the zones after a restart
         if (startWorld(w) && !next.active().isEmpty() && !serverGenerator(w)) {
             String value = plugin.owner().getName() + (w.generator.none() ? "" : ":" + w.generator);
-            try { Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldManager.serverName(w), value); }
+            try { Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldDimensions.serverName(w), value); }
             catch (java.io.IOException | RuntimeException failure) {
                 throw new Refused("zones-server-config", "the generator of " + w.name + " cannot be set in the server's configuration: " + failure.getMessage(), "world", w.name, "detail", String.valueOf(failure.getMessage()));
             }
@@ -248,12 +258,12 @@ final class WorldZones implements Listener {
         World world = WorldManager.loaded(w.name);
         // Folia (1.25.0): a world of the data pack that waits for the restart gets its generator now, so it starts with its zones
         if (plugin.folia() && w.packWorld()) return true;
-        return world != null && (plugin.folia() || WorldManager.datapackDimension(world));
+        return world != null && (plugin.folia() || WorldDimensions.datapackDimension(world));
     }
 
     /** Whether the server's configuration names this plugin as the generator of a world it makes itself. */
     boolean serverGenerator(WorldSettings w) {
-        String[] configured = Generators.configured(Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldManager.serverName(w));
+        String[] configured = Generators.configured(Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldDimensions.serverName(w));
         try {
             GeneratorSpec spec = GeneratorSpec.parse(configured[0]);
             return spec.type() == GeneratorSpec.Type.PLUGIN && spec.plugin().equalsIgnoreCase(plugin.owner().getName()) && plugin.manager().generators().presetOf(spec) == null;

@@ -49,7 +49,7 @@ final class ZonePreparation {
         plugin.sched().entity(player, () -> {
             Location at = player.getLocation();
             if (player.getGameMode() == org.bukkit.GameMode.SPECTATOR || at.equals(Teleports.safe(at, 0))) return;
-            Location top = WorldManager.land(at.getWorld(), at.getBlockX() >> 4, at.getBlockZ() >> 4);
+            Location top = SpawnSearch.land(at.getWorld(), at.getBlockX() >> 4, at.getBlockZ() >> 4);
             if (!plugin.folia()) { plugin.teleports().send(player, top == null ? at : top, moved -> {}); return; }
             if (top != null) plugin.core().compat().platform().teleportAsync(player, top, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN);
         });

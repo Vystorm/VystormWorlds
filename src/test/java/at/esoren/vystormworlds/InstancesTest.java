@@ -53,7 +53,7 @@ class InstancesTest {
         assertEquals("adventure", copy.gameMode);
         assertEquals("<red>Arena", copy.displayName);
         // a plain clone of an instance or template is an ordinary world again
-        WorldSettings clone = WorldManager.copyOf(copy, null, "kept");
+        WorldSettings clone = WorldMaintenance.copyOf(copy, null, "kept");
         assertFalse(clone.temporary);
         assertEquals("", clone.instanceOf);
         assertEquals("", clone.managedBy);

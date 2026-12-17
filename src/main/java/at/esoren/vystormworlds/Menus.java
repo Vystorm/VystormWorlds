@@ -229,9 +229,9 @@ final class Menus implements Listener {
             if (!w.description.isBlank()) lore.add(flat(MiniMessage.miniMessage().deserialize("<gray>" + w.description)));
             lore.add(flat(lang().component(player, "selector-players", "players", world == null ? 0 : world.getPlayers().size(), "limit", w.playerLimit > 0 ? "/" + w.playerLimit : "")));
             if (!w.gameMode.isEmpty()) lore.add(flat(lang().component(player, "selector-mode", "mode", lang().plain(player, "mode-" + w.gameMode))));
-            if (w.price > 0 && Money.available())
-                lore.add(flat(lang().component(player, Access.charges(w, plugin.rules().viewer(player, w)) ? "selector-price-" + w.priceMode : "selector-unlocked", "price", Money.format(w.price))));
-            if (w.price > 0 && !Money.available()) lore.add(flat(lang().component(player, "economy-offline", "price", Money.format(w.price))));
+            if (w.price > 0 && plugin.money().available())
+                lore.add(flat(lang().component(player, Access.charges(w, plugin.rules().viewer(player, w)) ? "selector-price-" + w.priceMode : "selector-unlocked", "price", plugin.money().format(w.price))));
+            if (w.price > 0 && !plugin.money().available()) lore.add(flat(lang().component(player, "economy-offline", "price", plugin.money().format(w.price))));
             switch (result) {
                 case NO_PERMISSION -> lore.add(flat(lang().component(player, "selector-locked")));
                 case FULL -> lore.add(flat(lang().component(player, "selector-full")));

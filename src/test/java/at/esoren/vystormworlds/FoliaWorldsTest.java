@@ -65,13 +65,13 @@ class FoliaWorldsTest {
         bigLobby.datapack = true;
         WorldSettings plain = new WorldSettings("farm");
         List<WorldSettings> all = List.of(plain, lobby, bigLobby);
-        assertSame(lobby, WorldManager.packEntry(all, "world_vystormworlds_lobby"));
-        assertSame(lobby, WorldManager.packEntry(all, "vystormworlds:lobby"));
-        assertSame(bigLobby, WorldManager.packEntry(all, "world_vystormworlds_big_lobby"), "the longest name wins");
-        assertNull(WorldManager.packEntry(all, "world_vystormworlds_farm"), "only worlds of the data pack");
-        assertNull(WorldManager.packEntry(all, "world_vtest_lobby"));
-        assertNull(WorldManager.packEntry(all, null));
-        assertEquals("world_vystormworlds_lobby", WorldManager.packName("world", "Lobby"));
+        assertSame(lobby, WorldDimensions.packEntry(all, "world_vystormworlds_lobby"));
+        assertSame(lobby, WorldDimensions.packEntry(all, "vystormworlds:lobby"));
+        assertSame(bigLobby, WorldDimensions.packEntry(all, "world_vystormworlds_big_lobby"), "the longest name wins");
+        assertNull(WorldDimensions.packEntry(all, "world_vystormworlds_farm"), "only worlds of the data pack");
+        assertNull(WorldDimensions.packEntry(all, "world_vtest_lobby"));
+        assertNull(WorldDimensions.packEntry(all, null));
+        assertEquals("world_vystormworlds_lobby", WorldDimensions.packName("world", "Lobby"));
     }
 
     @Test

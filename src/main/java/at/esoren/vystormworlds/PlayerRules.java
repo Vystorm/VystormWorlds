@@ -175,12 +175,12 @@ final class PlayerRules implements Listener {
     }
 
     Access.Viewer viewer(Player player, WorldSettings world) {
-        boolean economy = world.price > 0 && Money.available();
+        boolean economy = world.price > 0 && plugin.money().available();
         // entry-rules.enabled false (1.17.0): nobody is held back by permission, limit or price
         boolean bypass = player.hasPermission("vystormworlds.bypass") || !Features.on(plugin.owner().getConfig(), Features.ENTRY_RULES);
         return new Access.Viewer(bypass,
                 player.hasPermission(Access.permission(world.name)) || player.hasPermission("vystormworlds.enter.*"),
-                unlocked(player, world.name), economy, economy && Money.has(player, world.price));
+                unlocked(player, world.name), economy, economy && plugin.money().has(player, world.price));
     }
 
     /** Access check for a player entering a world (players already inside are not counted twice). */
@@ -207,8 +207,8 @@ final class PlayerRules implements Listener {
             case NOT_LOADED -> plugin.lang().send(player, "not-loaded", "world", settings.name);
             case NO_PERMISSION -> plugin.lang().send(player, "no-entry", "world", settings.name);
             case FULL -> plugin.lang().send(player, "world-full", "world", settings.name, "limit", settings.playerLimit);
-            case NO_ECONOMY -> plugin.lang().send(player, "economy-offline", "price", Money.format(settings.price));
-            case NO_MONEY -> plugin.lang().send(player, "too-poor", "world", settings.name, "price", Money.format(settings.price));
+            case NO_ECONOMY -> plugin.lang().send(player, "economy-offline", "price", plugin.money().format(settings.price));
+            case NO_MONEY -> plugin.lang().send(player, "too-poor", "world", settings.name, "price", plugin.money().format(settings.price));
             case MAINTENANCE -> plugin.lang().send(player, "world-maintenance", "world", Menus.title(settings));
             default -> { }
         }
@@ -282,7 +282,7 @@ final class PlayerRules implements Listener {
         plugin.sched().entityLater(player, 1L, () -> {
             if (!player.isOnline() || !from.equals(player.getWorld()) || portalConsent.get(id) != pending) return;
             plugin.dialogs().confirm(plugin.owner(), player, plugin.lang().plain(player, "pay-title"),
-                    plugin.lang().plain(player, "pay-question", "world", Menus.plain(destination), "price", Money.format(pending.price())),
+                    plugin.lang().plain(player, "pay-question", "world", Menus.plain(destination), "price", plugin.money().format(pending.price())),
                     () -> {
                         if (portalConsent.replace(id, pending, new PortalConsent(from, to, pending.price(), System.currentTimeMillis() + 60_000, true)))
                             plugin.lang().send(player, "portal-approved", "world", destination.name);
@@ -339,13 +339,13 @@ final class PlayerRules implements Listener {
         if (!arrive(player)) return;
         if (charge != null && !charge.event().isCancelled() && charge.from().equals(event.getFrom()) && charge.to().equals(player.getWorld())) {
             WorldSettings settings = plugin.settings(charge.to());
-            if (!Money.withdraw(player, charge.amount())) {
-                plugin.lang().send(player, "too-poor", "world", settings.name, "price", Money.format(charge.amount()));
+            if (!plugin.money().withdraw(player, charge.amount())) {
+                plugin.lang().send(player, "too-poor", "world", settings.name, "price", plugin.money().format(charge.amount()));
                 returnToOrigin(player, origins.remove(player.getUniqueId()));
                 return;
             }
             if (charge.once()) unlock(player, settings.name);
-            plugin.lang().send(player, "paid", "world", Menus.title(settings), "price", Money.format(charge.amount()));
+            plugin.lang().send(player, "paid", "world", Menus.title(settings), "price", plugin.money().format(charge.amount()));
         }
         announce(event.getPlayer());
         plugin.explored(event.getPlayer());

@@ -1,5 +1,7 @@
 package at.esoren.vystormworlds;
 
+import Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage;
+import Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -7,7 +9,6 @@ import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -76,8 +77,11 @@ final class TeleportGate implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void damaged(EntityDamageEvent event) {
+    void handleSharedEvents(EventStages stages) {
+        stages.handle(plugin.owner(), EntityDamageEvent.class, EventStage.OBSERVE, this::damaged);
+    }
+
+    private void damaged(EntityDamageEvent event) {
         if (event.getEntity() instanceof Player victim && pending.remove(victim.getUniqueId()) != null) plugin.lang().actionBar(victim, "teleport-moved");
         if (!(event instanceof EntityDamageByEntityEvent byEntity) || !(event.getEntity() instanceof Player victim)) return;
         Player attacker = byEntity.getDamager() instanceof Player p ? p

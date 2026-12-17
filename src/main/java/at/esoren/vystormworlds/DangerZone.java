@@ -48,8 +48,8 @@ final class DangerZone {
     }
 
     /** Whether a copy needs the extra "players are moved out / copied live" confirm, as {@code /worlds clone ... confirm}. */
-    static boolean cloneNeedsConfirm(WorldManager.CloneMode mode, int players) {
-        return WorldManager.clonePlayersProblem(mode, players, false) != null;
+    static boolean cloneNeedsConfirm(WorldMaintenance.CloneMode mode, int players) {
+        return WorldMaintenance.clonePlayersProblem(mode, players, false) != null;
     }
 
     /** The command a console would type for the same operation (the menu shows it under "copy as command"). */

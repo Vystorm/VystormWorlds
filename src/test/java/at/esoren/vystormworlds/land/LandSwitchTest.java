@@ -150,6 +150,26 @@ class LandSwitchTest {
         assertEquals(SwitchPlan.Stage.JOIN, SwitchPlan.read(SwitchPlan.file(new File(data, "switch"), "world")).stage);
     }
 
+    /** a world with one loaded chunk (0 0) and one generated chunk on disk that is not loaded (5 5); records disk lookups */
+    private static org.bukkit.World world(List<String> asked) {
+        return (org.bukkit.World) java.lang.reflect.Proxy.newProxyInstance(LandSwitchTest.class.getClassLoader(), new Class<?>[] {org.bukkit.World.class}, (self, method, args) -> switch (method.getName()) {
+            case "isChunkLoaded" -> args.length == 2 && (int) args[0] == 0 && (int) args[1] == 0;
+            case "isChunkGenerated" -> { asked.add(args[0] + " " + args[1]); yield (int) args[0] == 0 && (int) args[1] == 0 || (int) args[0] == 5 && (int) args[1] == 5; }
+            case "hashCode" -> 1;
+            case "equals" -> self == args[0];
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+    }
+
+    @Test void givenAJobOverChunksThatAreNotLoaded_whenItLooksForExistingOnes_thenTheMainThreadNeverReadsTheDisk() {
+        List<String> asked = new java.util.ArrayList<>();
+        org.bukkit.World world = world(asked);
+        assertTrue(LandSwitch.existing(world, 0, 0), "a loaded chunk that exists is skipped");
+        assertFalse(LandSwitch.existing(world, 5, 5), "a chunk on disk that is not loaded goes to the async loader");
+        assertFalse(LandSwitch.existing(world, 9, 9), "a new chunk goes to the async loader");
+        assertEquals(List.of("0 0"), asked, "only loaded chunks may be asked whether they exist (the disk read stopped the server for 20 s)");
+    }
+
     @Test void givenFromDistance_whenAskedForTheRings_thenOnlyChunksInsideCount() {
         SwitchPlan p = new SwitchPlan("w", dir);
         p.from = 100;

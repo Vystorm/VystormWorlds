@@ -349,7 +349,7 @@ final class WorldMenu {
         WorldSettings w = world(name);
         if (w != null && w.customHeight()) return false;
         World loaded = WorldManager.loaded(name);
-        WorldManager.CloneMode mode = WorldManager.cloneMode(loaded != null, loaded != null && WorldManager.serverWorld(loaded), w);
+        WorldMaintenance.CloneMode mode = WorldMaintenance.cloneMode(loaded != null, loaded != null && WorldManager.serverWorld(loaded), w);
         return DangerZone.cloneNeedsConfirm(mode, loaded == null ? 0 : loaded.getPlayers().size());
     }
 

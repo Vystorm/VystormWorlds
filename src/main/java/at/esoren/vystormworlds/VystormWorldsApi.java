@@ -35,6 +35,7 @@ public final class VystormWorldsApi {
                                   Function<String, BiomeProvider> biomes) {}
 
     private static final Map<String, GeneratorPreset> PRESETS = Collections.synchronizedMap(new LinkedHashMap<>());
+    /** The sole static plugin reference bridges the public API used by other plugins. Cleared on disable. */
     private static volatile FullMode plugin;
 
     private VystormWorldsApi() {}

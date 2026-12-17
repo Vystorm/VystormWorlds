@@ -192,9 +192,9 @@ final class WorldPanelMenus implements WorldsPanel.Actions {
             case NO_MONEY -> "selector-too-poor";
             default -> "";
         };
-        boolean charge = w.price > 0 && Money.available() && Access.charges(w, plugin.rules().viewer(player, w));
-        String price = w.price > 0 && Money.available() ? plugin.lang().plain(player,
-                charge ? "selector-price-" + w.priceMode : "selector-unlocked", "price", Money.format(w.price)) : w.price > 0 ? plugin.lang().plain(player, "economy-offline", "price", Money.format(w.price)) : "";
+        boolean charge = w.price > 0 && plugin.money().available() && Access.charges(w, plugin.rules().viewer(player, w));
+        String price = w.price > 0 && plugin.money().available() ? plugin.lang().plain(player,
+                charge ? "selector-price-" + w.priceMode : "selector-unlocked", "price", plugin.money().format(w.price)) : w.price > 0 ? plugin.lang().plain(player, "economy-offline", "price", plugin.money().format(w.price)) : "";
         String error = plugin.loadDetail(player, plugin.manager().loadError(w.name));
         return new WorldsPanel.Row(w.name, Menus.plain(w), Menus.icon(w), w.description, w.kind.id(), w.group,
                 world != null, w.serverWorld || world != null && WorldManager.serverWorld(world), world == null ? 0 : world.getPlayers().size(), w.playerLimit,

@@ -320,6 +320,16 @@ public final class LandSwitch implements Listener {
 
     // ------------------------------------------------------------------------------------------ jobs
 
+    /**
+     * Whether a job can skip a chunk because it exists. Only a loaded chunk is asked: for any other chunk the server
+     * reads the disk on the main thread and waits behind the chunk generation, which stopped the server for 20 to 30
+     * seconds while a slow generator plugin (TerraformGenerator) was making land. A chunk that is not loaded goes to the
+     * async loader instead; if it exists it is only loaded, never changed, because only new chunks are joined.
+     */
+    static boolean existing(World world, int cx, int cz) {
+        return world.isChunkLoaded(cx, cz) && world.isChunkGenerated(cx, cz);
+    }
+
     private final class Job {
         final String kind;
         final World world;
@@ -342,8 +352,7 @@ public final class LandSwitch implements Listener {
             while (inFlight < IN_FLIGHT && done < total) {
                 long[] c = chunks.get((int) done++);
                 int cx = (int) c[0], cz = (int) c[1];
-                if (kind.equals("pregen") && world.isChunkGenerated(cx, cz)) continue;
-                if (kind.equals("join") && world.isChunkGenerated(cx, cz)) continue; // existing chunks are never changed
+                if (existing(world, cx, cz)) continue; // existing chunks are never changed
                 inFlight++;
                 loader.load(world, cx, cz).whenComplete((chunk, failure) -> tasks().now(() -> inFlight--));
             }

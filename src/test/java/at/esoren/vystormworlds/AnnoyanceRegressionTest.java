@@ -29,7 +29,7 @@ class AnnoyanceRegressionTest {
     @Test void cloneRequiresOptInForScheduledReset() {
         WorldSettings source = new WorldSettings("farm");
         source.reset = "daily 04:00";
-        assertEquals("off", WorldManager.copyOf(source, null, "copy").reset);
+        assertEquals("off", WorldMaintenance.copyOf(source, null, "copy").reset);
         assertEquals("daily 04:00", source.reset);
     }
 

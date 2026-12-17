@@ -1,5 +1,7 @@
 package at.esoren.vystormworlds;
 
+import Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage;
+import Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -9,9 +11,6 @@ import org.bukkit.World;
 import org.bukkit.boss.DragonBattle;
 import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.EnderDragon;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDeathEvent;
 
 /**
@@ -19,15 +18,18 @@ import org.bukkit.event.entity.EntityDeathEvent;
  * back by itself once that time is up and a player is in the end - four crystals appear on the exit portal and the
  * vanilla respawn plays. {@code end-exit} (a world name, empty = as before): where the exit portal of this end leads.
  */
-final class EndWorlds implements Listener {
+final class EndWorlds {
     private final FullMode plugin;
     /** World key -> when the dragon comes back. */
     private final Map<String, Long> due = new HashMap<>();
 
     EndWorlds(FullMode plugin) { this.plugin = plugin; }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void dragonDied(EntityDeathEvent event) {
+    void handleSharedEvents(EventStages stages) {
+        stages.handle(plugin.owner(), EntityDeathEvent.class, EventStage.OBSERVE, true, this::dragonDied);
+    }
+
+    private void dragonDied(EntityDeathEvent event) {
         if (!(event.getEntity() instanceof EnderDragon)) return;
         World world = event.getEntity().getWorld();
         WorldSettings w = plugin.settings(world);

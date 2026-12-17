@@ -47,7 +47,7 @@ final class Actions {
         };
         if (price > 0 && price != approved) {
             plugin.dialogs().confirm(plugin.owner(), player, lang().plain(player, "pay-title"),
-                    lang().plain(player, "pay-question", "world", Menus.plain(w), "price", Money.format(price)),
+                    lang().plain(player, "pay-question", "world", Menus.plain(w), "price", plugin.money().format(price)),
                     retry, () -> {}, Player::isOnline);
             return;
         }

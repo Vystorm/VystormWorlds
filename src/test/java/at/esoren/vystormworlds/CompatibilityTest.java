@@ -72,8 +72,8 @@ class CompatibilityTest {
     @SuppressWarnings("removal")
     void baselineGamerulesAndAttributeResolve() {
         if (!Boolean.getBoolean("paper1206")) return; // modern registries require a running server
-        assertEquals("doDaylightCycle", WorldManager.advanceTime().getName());
-        assertEquals("doWeatherCycle", WorldManager.advanceWeather().getName());
+        assertEquals("doDaylightCycle", WorldProperties.advanceTime().getName());
+        assertEquals("doWeatherCycle", WorldProperties.advanceWeather().getName());
         assertNotNull(ServerCompat.attribute("MAX_HEALTH", "GENERIC_MAX_HEALTH"));
     }
 }

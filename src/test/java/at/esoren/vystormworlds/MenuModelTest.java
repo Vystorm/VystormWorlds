@@ -131,10 +131,10 @@ class MenuModelTest {
     }
 
     @Test void givenPlayersInTheSource_whenCopying_thenAConfirmIsNeededExceptForUnloadedWorlds() {
-        assertTrue(DangerZone.cloneNeedsConfirm(WorldManager.CloneMode.RELOAD, 2));
-        assertTrue(DangerZone.cloneNeedsConfirm(WorldManager.CloneMode.LIVE, 1));
-        assertFalse(DangerZone.cloneNeedsConfirm(WorldManager.CloneMode.RELOAD, 0));
-        assertFalse(DangerZone.cloneNeedsConfirm(WorldManager.CloneMode.OFFLINE, 3));
+        assertTrue(DangerZone.cloneNeedsConfirm(WorldMaintenance.CloneMode.RELOAD, 2));
+        assertTrue(DangerZone.cloneNeedsConfirm(WorldMaintenance.CloneMode.LIVE, 1));
+        assertFalse(DangerZone.cloneNeedsConfirm(WorldMaintenance.CloneMode.RELOAD, 0));
+        assertFalse(DangerZone.cloneNeedsConfirm(WorldMaintenance.CloneMode.OFFLINE, 3));
     }
 
     // ------------------------------------------------------------------ permissions

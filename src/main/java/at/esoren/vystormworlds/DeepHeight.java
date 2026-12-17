@@ -266,7 +266,7 @@ final class DeepHeight {
                 case "minecraft:amplified" -> creator.type(WorldType.AMPLIFIED);
                 default -> creator.type(WorldType.NORMAL);
             }
-            WorldManager.forceSpawn(creator, 0, 64, 0);
+            SpawnSearch.forceSpawn(creator, 0, 64, 0);
             try {
                 World twin = creator.createWorld();
                 if (twin != null) twin.setAutoSave(false);

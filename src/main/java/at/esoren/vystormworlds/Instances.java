@@ -89,7 +89,7 @@ final class Instances {
 
     /** The settings of a new instance: the template's rules under the new name, hidden, never loaded on start. */
     static WorldSettings instanceSettings(WorldSettings template, String name, String managedBy) {
-        WorldSettings copy = WorldManager.copyOf(template, null, name);
+        WorldSettings copy = WorldMaintenance.copyOf(template, null, name);
         copy.template = false;
         copy.temporary = true;
         copy.instanceOf = template.name;

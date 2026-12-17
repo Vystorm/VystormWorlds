@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 class ActionsTravelTest {
     @Test void changedQuoteAsksAgainAndStableQuoteStartsOneLandingSearch() {
         var plugin = TestCore.worlds();
+        when(plugin.money()).thenReturn(mock(Money.class));
         when(plugin.dialogs()).thenReturn(mock(Vystorm.vystorm_core.compat.dialog.DialogInterface.class));
         when(plugin.lang()).thenReturn(mock(Vystorm.vystorm_core.lang.Lang.class));
         when(plugin.rules()).thenReturn(mock(PlayerRules.class));
@@ -28,7 +29,7 @@ class ActionsTravelTest {
         var owner = plugin.owner();
         doAnswer(call -> { confirmations.add(call.getArgument(4)); return null; })
                 .when(dialogs).confirm(eq(owner), eq(player), any(), any(), any(), any(), any());
-        try (var worlds = mockStatic(WorldManager.class); var money = mockStatic(Money.class)) {
+        try (var worlds = mockStatic(WorldManager.class)) {
             worlds.when(() -> WorldManager.loaded("farm")).thenReturn(world);
             worlds.when(() -> WorldManager.ensureLoaded(any(), eq("farm"))).thenReturn(world);
             new Actions(plugin).travel(player, target, true);

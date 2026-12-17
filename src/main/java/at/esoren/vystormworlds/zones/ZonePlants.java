@@ -164,8 +164,11 @@ final class ZonePlants extends BlockPopulator {
             }
             throw new UnsupportedOperationException(method.getName());
         });
+        // a populator that needs more than blocks asks for something the record has not got; one that reaches into the
+        // server itself casts the region to the server's own class (TerraformGenerator): any failure on the record means
+        // it runs only in its own chunks. Before, the ClassCastException stopped the chunk system and crashed the server.
         try { populator.populate(info, random(info, x, z), x, z, region); }
-        catch (UnsupportedOperationException more) { direct = true; return null; }
+        catch (RuntimeException | LinkageError more) { direct = true; return null; }
         records.put(ZoneGenerator.key(x, z), blocks);
         return blocks;
     }

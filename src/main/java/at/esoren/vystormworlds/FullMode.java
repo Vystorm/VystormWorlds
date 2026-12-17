@@ -29,6 +29,7 @@ final class FullMode implements Listener {
     private TaskGroup tasks;
     /** The Core hub; set first thing in onEnable. */
     private Vystorm.vystorm_core.API core;
+    private Money money;
     private WorldRegistry registry;
     private WorldManager manager;
     private Teleports teleports;
@@ -53,6 +54,7 @@ final class FullMode implements Listener {
 
     void onEnable() {
         core = CoreApi.api().orElseThrow();
+        money = new Money(core);
         registerUpdateCheck(owner, core);
         owner.saveDefaultConfig();
         readConfig(); // a broken config.yml is named with line and column and never written
@@ -94,8 +96,9 @@ final class FullMode implements Listener {
         if (!folia) {
             pm.registerEvents(this, owner);
             pm.registerEvents(rules, owner);
-            pm.registerEvents(ends, owner);
+            ends.handleSharedEvents(core.priority().stages());
             pm.registerEvents(gate, owner);
+            gate.handleSharedEvents(core.priority().stages());
             rules.handleSharedEvents(core.priority().stages());
             links.handleSharedEvents(core.priority().stages());
             instances.handleSharedEvents(core.priority().stages());
@@ -157,7 +160,7 @@ final class FullMode implements Listener {
         }
         WorldSettings w = registry.get(world);
         // a world of the Vystorm Worlds data pack comes as <level>_vystormworlds_<name> (1.25.0, Folia create)
-        if (w == null) w = WorldManager.packEntry(registry.all(), world);
+        if (w == null) w = WorldDimensions.packEntry(registry.all(), world);
         GeneratorSpec base = GeneratorSpec.parse("");
         String biomes = w == null ? "" : w.biomeProvider;
         try {
@@ -250,6 +253,8 @@ final class FullMode implements Listener {
 
     /** The Core hub for the classes of this plugin (they get the plugin in their constructor). */
     Vystorm.vystorm_core.API core() { return core; }
+
+    Money money() { return money; }
 
     void onDisable() {
         if (generatorSwitch != null) generatorSwitch.land().stop();
@@ -374,7 +379,7 @@ final class FullMode implements Listener {
             if (w.packWorld() && !w.generator.none() && world.getGenerator() == null)
                 owner.getLogger().severe("World " + w.name + " runs without its generator " + w.generator + ": the server makes normal land there. Stop the server, check that the plugin starts, and delete the world if it is new.");
             if (w.seed == null) w.seed = world.getSeed();
-            if (w.packWorld() && w.kind == WorldKind.VOID && w.spawn == null && w.generator.none()) WorldManager.platform(world, w);
+            if (w.packWorld() && w.kind == WorldKind.VOID && w.spawn == null && w.generator.none()) SpawnSearch.platform(world, w);
             manager.apply(world, w);
         }
         for (String problem : registry.problems()) owner.getLogger().warning("worlds.yml: " + problem);
@@ -400,7 +405,7 @@ final class FullMode implements Listener {
                 if (w.kind == WorldKind.VOID && w.spawn == null && w.generator.none()) {
                     WorldSettings v = w;
                     core.compat().platform().getChunkAtAsync(world, 0, 0).whenComplete((chunk, failure) -> sched.region(world, 0, 0, () -> {
-                        WorldManager.platform(world, v);
+                        SpawnSearch.platform(world, v);
                         sched.global(this::saveRegistry);
                     }));
                 }
@@ -588,7 +593,7 @@ final class FullMode implements Listener {
     /** Void generator with a fixed spawn above the platform {@link WorldManager#platform} builds. */
     static final class VoidGenerator extends ChunkGenerator {
         @Override public org.bukkit.Location getFixedSpawnLocation(World world, java.util.Random random) {
-            return new org.bukkit.Location(world, 0.5, WorldManager.platformY(world), 0.5);
+            return new org.bukkit.Location(world, 0.5, SpawnSearch.platformY(world), 0.5);
         }
 
         @Override public boolean shouldGenerateNoise() { return false; }

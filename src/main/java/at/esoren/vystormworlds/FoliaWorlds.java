@@ -144,7 +144,7 @@ final class FoliaWorlds {
         }
         if (error == null && (!w.generator.none() || !w.biomeProvider.isBlank())) {
             // the server asks this plugin for the land; it makes the world's generator and, later, its zones around it
-            try { Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldManager.serverName(w), plugin.owner().getName()); }
+            try { Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldDimensions.serverName(w), plugin.owner().getName()); }
             catch (IOException | RuntimeException failure) { error = "the server's list of generators: " + failure.getMessage(); }
         }
         if (error != null) {
@@ -153,7 +153,7 @@ final class FoliaWorlds {
             return;
         }
         plugin.audit(sender, w.name, "/worlds create " + w.name + " (made at the next restart)");
-        plugin.owner().getLogger().info("World " + w.name + " (" + w.kind.id() + ") is in the data pack; the server makes it as " + WorldManager.serverName(w) + " at the next start.");
+        plugin.owner().getLogger().info("World " + w.name + " (" + w.kind.id() + ") is in the data pack; the server makes it as " + WorldDimensions.serverName(w) + " at the next start.");
         send(sender, "folia-created", "world", w.name, "type", w.kind.id());
         pendingLine(sender);
     }
@@ -369,7 +369,7 @@ final class FoliaWorlds {
         }
         Path level = plugin.manager().paths().datapackLevel();
         World world = WorldManager.loaded(w.name);
-        String generator = Generators.configured(Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldManager.serverName(w))[0];
+        String generator = Generators.configured(Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldDimensions.serverName(w))[0];
         String stem, type;
         try {
             stem = level == null ? null : DimensionPack.read(level, w.name, "dimension");
@@ -379,7 +379,7 @@ final class FoliaWorlds {
             // never made: nothing on disk but the data pack entry
             try {
                 if (level != null) DimensionPack.remove(level, w.name);
-                if (!generator.isBlank()) Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldManager.serverName(w), "");
+                if (!generator.isBlank()) Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldDimensions.serverName(w), "");
             } catch (IOException failure) { plugin.owner().getLogger().log(Level.WARNING, "Could not remove the data pack entry of " + w.name, failure); send(sender, "delete-failed", "world", w.name); return; }
             plugin.registry().remove(w.name);
             plugin.saveRegistry();
@@ -398,7 +398,7 @@ final class FoliaWorlds {
         try {
             savePending(deletes);
             DimensionPack.remove(level, w.name);
-            if (!generator.isBlank()) Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldManager.serverName(w), "");
+            if (!generator.isBlank()) Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldDimensions.serverName(w), "");
         } catch (IOException failure) {
             plugin.owner().getLogger().log(Level.WARNING, "Could not mark " + w.name + " for removal", failure);
             send(sender, "delete-failed", "world", w.name);
@@ -424,7 +424,7 @@ final class FoliaWorlds {
         try {
             if (p.stem() != null && level != null)
                 DimensionPack.writeStem(plugin.core().data().files(), level, p.name(), p.stem(), p.type(), DimensionPack.dataFormat(plugin.owner().getServer().getClass().getClassLoader()));
-            if (!p.generator().isBlank() && w != null) Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldManager.serverName(w), p.generator());
+            if (!p.generator().isBlank() && w != null) Generators.configure(plugin.core().data().files(), Generators.PAPER_GLOBAL, Generators.BUKKIT_YML, WorldDimensions.serverName(w), p.generator());
             deletes.remove(WorldRegistry.key(name));
             savePending(deletes);
         } catch (IOException failure) {

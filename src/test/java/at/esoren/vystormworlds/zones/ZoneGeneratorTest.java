@@ -175,6 +175,43 @@ class ZoneGeneratorTest {
         assertNull(sides(world, List.of(new Flat(120, Material.BASALT, true)), "north 1000 a:a").trial(INFO));
     }
 
+    @Test void givenAWorldWhoseOwnGeneratorMakesNoGround_whenItGetsItsFirstZone_thenTheTrialRefusesItBeforeTheRestart() {
+        ZoneSet set = new ZoneSet(List.of(Zone.area(1000, Zone.OPEN, -Zone.OPEN, Zone.OPEN, "vanilla"), Zone.area(-Zone.OPEN, -1000, -Zone.OPEN, Zone.OPEN, "b:b")), 96, ZoneSet.Style.ROCKS, 256);
+        ZoneGenerator.Problem problem = ZoneGenerator.ownTrial(set, new ZoneGenerator.Source(new Flat(0, Material.STONE, false), BIOMES), MATERIALS, text -> data(Material.WATER)).trial(INFO);
+        assertEquals(ZoneGenerator.WORLD, problem.zone(), "the world's own generator is the one that cannot join");
+        assertEquals(ZoneGenerator.Problem.Reason.NO_GROUND, problem.reason(), "a void generator makes no ground");
+        assertNull(ZoneGenerator.ownTrial(set, new ZoneGenerator.Source(new Flat(70, Material.STONE, false), BIOMES), MATERIALS, text -> data(Material.WATER)).trial(INFO), "land of its own is fine");
+        assertThrows(IllegalArgumentException.class, () -> ZoneGenerator.ownTrial(set.withZones(List.of()), new ZoneGenerator.Source(null, null)), "nothing to try without zones");
+    }
+
+    /** The server's own region class, which some generator plugins cast to (TerraformGenerator casts to CraftLimitedRegion). */
+    interface ServerRegion extends org.bukkit.generator.LimitedRegion {}
+
+    @Test void givenAPopulatorThatCastsTheRegionToTheServersClass_whenItRunsAtAnEdge_thenItRunsOnTheRealRegionAndNothingFails() {
+        ZoneGenerator zoned = zoned(new Flat(70, Material.STONE, false), new Flat(90, Material.BASALT, false));
+        List<String> ran = new ArrayList<>();
+        org.bukkit.generator.BlockPopulator casting = new org.bukkit.generator.BlockPopulator() {
+            @Override public void populate(WorldInfo info, Random random, int x, int z, org.bukkit.generator.LimitedRegion region) {
+                ServerRegion server = (ServerRegion) region; // throws ClassCastException on anything but the server's region
+                ran.add(x + " " + z + " " + server.getCenterChunkX());
+            }
+        };
+        ServerRegion real = (ServerRegion) Proxy.newProxyInstance(ZoneGeneratorTest.class.getClassLoader(), new Class<?>[] {ServerRegion.class}, (self, method, args) -> switch (method.getName()) {
+            case "getCenterChunkX" -> 0;
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+        ZonePlants plants = new ZonePlants(zoned, 0, casting);
+        int edge = Integer.MIN_VALUE;
+        for (int x = 40; x < 90 && edge == Integer.MIN_VALUE; x++) {
+            ZoneGenerator.Plan here = zoned.plan(INFO, x, 0), left = zoned.plan(INFO, x - 1, 0);
+            if (here.bottom() == 0 && !here.joined() && (left.bottom() != 0 || left.joined())) edge = x;
+        }
+        assertNotEquals(Integer.MIN_VALUE, edge, "the zone starts somewhere");
+        int at = edge;
+        assertDoesNotThrow(() -> plants.populate(INFO, new Random(1), at, 0, real), "a failing populator on the record must not stop the chunk system");
+        assertEquals(List.of(at + " 0 0"), ran, "the populator ran once, on the server's region");
+    }
+
     /** Land that takes long: only blocks that were asked for and worked out before are known. */
     private static final class Slow extends Flat {
         final List<int[]> ready = Collections.synchronizedList(new ArrayList<>()), asked = Collections.synchronizedList(new ArrayList<>());

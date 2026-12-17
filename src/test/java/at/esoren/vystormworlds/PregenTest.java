@@ -108,18 +108,18 @@ class PregenTest {
 
     @Test
     void commandWords() {
-        WorldPregen.Request r = WorldPregen.Request.parse(new String[] {"pregen", "w", "2000", "center", "100", "-50", "circle", "confirm"}, 2, 1000);
+        PregenRequest r = PregenRequest.parse(new String[] {"pregen", "w", "2000", "center", "100", "-50", "circle", "confirm"}, 2, 1000);
         assertNull(r.error());
         assertEquals(2000, r.radius());
         assertEquals(100.0, r.x());
         assertEquals(-50.0, r.z());
         assertEquals(PregenPlan.Shape.CIRCLE, r.shape());
         assertTrue(r.confirmed());
-        WorldPregen.Request d = WorldPregen.Request.parse(new String[] {"pregen", "w"}, 2, 1000);
+        PregenRequest d = PregenRequest.parse(new String[] {"pregen", "w"}, 2, 1000);
         assertEquals(1000, d.radius());
         assertNull(d.x());
-        assertEquals("pregen-usage", WorldPregen.Request.parse(new String[] {"pregen", "w", "center", "1"}, 2, 1000).error());
-        assertEquals("pregen-radius", WorldPregen.Request.parse(new String[] {"pregen", "w", "99999"}, 2, 1000).error());
-        assertEquals(3000, WorldPregen.Request.parse(new String[] {"pregen", "w", "3k"}, 2, 1000).radius());
+        assertEquals("pregen-usage", PregenRequest.parse(new String[] {"pregen", "w", "center", "1"}, 2, 1000).error());
+        assertEquals("pregen-radius", PregenRequest.parse(new String[] {"pregen", "w", "99999"}, 2, 1000).error());
+        assertEquals(3000, PregenRequest.parse(new String[] {"pregen", "w", "3k"}, 2, 1000).radius());
     }
 }

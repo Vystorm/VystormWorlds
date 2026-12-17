@@ -26,6 +26,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.Test;
 /** The teleport and portal handlers, called by Vystorm Core's real stage dispatcher next to a second plugin. */
 class SharedEventStagesTest {
     private final FullMode plugin = TestCore.worlds();
+    private final Money money = mock(Money.class);
     private final Lang lang = mock(Lang.class);
     private final Plugin other = EventStageTesting.plugin("AnotherPlugin");
     private final Player player = mock(Player.class);
@@ -50,6 +53,7 @@ class SharedEventStagesTest {
         when(plugin.owner().getName()).thenReturn("VystormWorlds");
         when(plugin.owner().isEnabled()).thenReturn(true);
         if (!Boolean.getBoolean("paper1206")) when(plugin.owner().namespace()).thenReturn("vystormworlds");
+        when(plugin.money()).thenReturn(money);
         when(plugin.lang()).thenReturn(lang);
         when(plugin.owner().getConfig()).thenReturn(config);
         when(plugin.registry()).thenReturn(mock(WorldRegistry.class));
@@ -58,6 +62,22 @@ class SharedEventStagesTest {
         when(player.getPersistentDataContainer()).thenReturn(mock(org.bukkit.persistence.PersistentDataContainer.class));
         rules = new PlayerRules(plugin);
         when(plugin.rules()).thenReturn(rules);
+    }
+
+    @Test
+    void givenDeathAndDamageHandlers_whenRegistered_thenBothObserveWithOriginalCancellationPolicy() {
+        var stages = EventStageTesting.detached();
+        new EndWorlds(plugin).handleSharedEvents(stages.stages());
+        new TeleportGate(plugin).handleSharedEvents(stages.stages());
+
+        var death = stages.handlers(EntityDeathEvent.class);
+        var damage = stages.handlers(EntityDamageEvent.class);
+        assertEquals(1, death.size());
+        assertEquals(1, damage.size());
+        assertEquals(EventStage.OBSERVE, death.getFirst().stage());
+        assertEquals(EventStage.OBSERVE, damage.getFirst().stage());
+        assertTrue(death.getFirst().receivesCancelled());
+        assertFalse(damage.getFirst().receivesCancelled());
     }
 
     private EventStageTesting rulesAndAnotherPlugin() {
@@ -111,14 +131,12 @@ class SharedEventStagesTest {
         settings.price = 10;
         when(player.getWorld()).thenReturn(arena);
         doReturn(false).when(checked).arrive(player);
-        try (var money = mockStatic(Money.class)) {
-            money.when(Money::available).thenReturn(true);
-            money.when(() -> Money.has(player, 10)).thenReturn(true);
-            checked.entered(intoArena());
-            checked.changedWorld(new org.bukkit.event.player.PlayerChangedWorldEvent(player, home));
-            money.verify(() -> Money.withdraw(player, 10), never());
-            verify(checked, never()).unlock(any(), anyString());
-        }
+        when(money.available()).thenReturn(true);
+        when(money.has(player, 10)).thenReturn(true);
+        checked.entered(intoArena());
+        checked.changedWorld(new org.bukkit.event.player.PlayerChangedWorldEvent(player, home));
+        verify(money, never()).withdraw(player, 10);
+        verify(checked, never()).unlock(any(), anyString());
     }
 
     @Test
@@ -147,17 +165,15 @@ class SharedEventStagesTest {
         Runnable retry = () -> {};
         when(plugin.tasks()).thenReturn(mock(Vystorm.vystorm_core.schedule.TaskGroup.class));
         settings.price = 10;
-        try (var money = mockStatic(Money.class)) {
-            money.when(Money::available).thenReturn(true);
-            money.when(() -> Money.has(player, 10)).thenReturn(true);
-            when(player.teleport(spot, TeleportCause.PLUGIN)).thenAnswer(call -> {
-                rules.entered(into);
-                return !into.isCancelled();
-            });
-            assertFalse(rules.quotedTeleport(player, spot, 5, retry));
-            money.verify(() -> Money.withdraw(player, 10), never());
-            verify(plugin.tasks()).now(retry);
-        }
+        when(money.available()).thenReturn(true);
+        when(money.has(player, 10)).thenReturn(true);
+        when(player.teleport(spot, TeleportCause.PLUGIN)).thenAnswer(call -> {
+            rules.entered(into);
+            return !into.isCancelled();
+        });
+        assertFalse(rules.quotedTeleport(player, spot, 5, retry));
+        verify(money, never()).withdraw(player, 10);
+        verify(plugin.tasks()).now(retry);
     }
 
     @Test

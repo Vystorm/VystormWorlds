@@ -170,17 +170,17 @@ class PregenMoreTest {
 
     @Test
     void consoleYesAndShapes() {
-        WorldPregen.Request r = WorldPregen.Request.parse(new String[] {"pregen", "w", "--yes"}, 2, 1000, true);
+        PregenRequest r = PregenRequest.parse(new String[] {"pregen", "w", "--yes"}, 2, 1000, true);
         assertTrue(r.confirmed());
-        assertFalse(WorldPregen.Request.parse(new String[] {"pregen", "w", "--yes"}, 2, 1000, false).confirmed(), "--yes only from the console");
-        WorldPregen.Request rect = WorldPregen.Request.parse(new String[] {"pregen", "w", "rect", "0", "0", "160", "160"}, 2, 1000, false);
+        assertFalse(PregenRequest.parse(new String[] {"pregen", "w", "--yes"}, 2, 1000, false).confirmed(), "--yes only from the console");
+        PregenRequest rect = PregenRequest.parse(new String[] {"pregen", "w", "rect", "0", "0", "160", "160"}, 2, 1000, false);
         assertNull(rect.error());
         assertEquals(121, rect.plan(0, 0).chunks());
-        WorldPregen.Request poly = WorldPregen.Request.parse(new String[] {"pregen", "w", "polygon", "0", "0", "100", "0", "0", "100", "confirm"}, 2, 1000, false);
+        PregenRequest poly = PregenRequest.parse(new String[] {"pregen", "w", "polygon", "0", "0", "100", "0", "0", "100", "confirm"}, 2, 1000, false);
         assertInstanceOf(PregenArea.Polygon.class, poly.area());
         assertTrue(poly.confirmed());
-        assertEquals("pregen-polygon", WorldPregen.Request.parse(new String[] {"pregen", "w", "polygon", "0", "0", "1", "1"}, 2, 1000, false).error());
-        WorldPregen.Request zones = WorldPregen.Request.parse(new String[] {"pregen", "w", "3000", "zones", "32"}, 2, 1000, false);
+        assertEquals("pregen-polygon", PregenRequest.parse(new String[] {"pregen", "w", "polygon", "0", "0", "1", "1"}, 2, 1000, false).error());
+        PregenRequest zones = PregenRequest.parse(new String[] {"pregen", "w", "3000", "zones", "32"}, 2, 1000, false);
         assertEquals(new PregenArea.Zones(32), zones.area());
         assertEquals(3000, zones.radius());
     }
