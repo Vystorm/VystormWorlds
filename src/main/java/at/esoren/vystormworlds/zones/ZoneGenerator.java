@@ -134,6 +134,15 @@ public final class ZoneGenerator extends ChunkGenerator {
         State(WorldInfo info) {
             boolean needsVanilla = world.vanilla() || sources.stream().anyMatch(Source::vanilla);
             VanillaTerrain vanilla = needsVanilla ? new VanillaTerrain(info) : null;
+            at.esoren.vystormworlds.land.TallFade fade = needsVanilla ? fade(info) : null;
+            if (fade != null) {
+                OldTerrain old = OldTerrain.of(vanilla, info);
+                if (old != null) fade.old(old::ground);
+                vanilla.fade((x, z, ground, water) -> {
+                    double d = pluginDistance(info, x + 0.5, z + 0.5);
+                    return d >= fade.band() ? water : fade.water(x, z, ground, water, d);
+                });
+            }
             int sea = vanilla != null ? vanilla.sea() : 63, n = sources.size();
             worldHeights = world.vanilla() ? vanilla : plugin(info, world.generator());
             heights = new Heights[n];
@@ -326,6 +335,61 @@ public final class ZoneGenerator extends ChunkGenerator {
         return WORLD;
     }
 
+    /** Whether vanilla terrain makes land somewhere in this world (the world itself or a zone without a plugin generator). */
+    public boolean hasVanilla() { return world.vanilla() || sources.stream().anyMatch(Source::vanilla); }
+
+    /**
+     * How much of the land at a place is vanilla terrain (1.28.0, joins of taller terrain): 1 where vanilla terrain alone
+     * makes it, 0 where a plugin generator does, in between across a transition strip (smoothly from one side to the other).
+     */
+    public double vanillaShare(WorldInfo info, double x, double z) { return vanillaShare(lines(info), 0, x, z); }
+
+    private double vanillaShare(EdgeShape[] lines, int from, double x, double z) {
+        for (int i = from; i < lines.length; i++) {
+            double s = lines[i].s(x, z);
+            if (s >= lines[i].half) return source(i).vanilla() ? 1 : 0;
+            if (s > -lines[i].half) {
+                double t = (s + lines[i].half) / (2 * lines[i].half);
+                t = t * t * (3 - 2 * t);
+                return t * (source(i).vanilla() ? 1 : 0) + (1 - t) * vanillaShare(lines, i + 1, x, z);
+            }
+        }
+        return world.vanilla() ? 1 : 0;
+    }
+
+    /**
+     * 1.28.0: blocks from a place of vanilla land to the nearest edge with the land of a generator plugin (its strip
+     * included); 0 inside such a strip and on a plugin generator's land, {@link Double#MAX_VALUE} without such an edge.
+     */
+    public double pluginDistance(WorldInfo info, double x, double z) {
+        EdgeShape[] lines = lines(info);
+        double best = Double.MAX_VALUE;
+        for (int i = 0; i < lines.length; i++) {
+            double s = lines[i].s(x, z), half = lines[i].half;
+            boolean inside = source(i).vanilla();
+            if (s >= half) { // the zone owns the place
+                if (!inside) return 0;
+                if (vanillaShare(lines, i + 1, x, z) < 0.5) best = Math.min(best, s - half);
+                return best;
+            }
+            if (s > -half) { // its strip
+                if (!inside || vanillaShare(lines, i + 1, x, z) < 0.5) return 0;
+                continue;
+            }
+            if (!inside) best = Math.min(best, -s - half);
+        }
+        return world.vanilla() ? best : 0;
+    }
+
+    /** whether taller vanilla terrain fades at this world's zone edges */
+    public boolean fades(WorldInfo info) { return fade(info) != null; }
+
+    /** 1.28.0: the fade of taller vanilla terrain at zone edges, or null (not taller, or no plugin generator in the zones) */
+    at.esoren.vystormworlds.land.TallFade fade(WorldInfo info) {
+        if (!hasVanilla() || world.vanilla() && sources.stream().allMatch(Source::vanilla)) return null;
+        return at.esoren.vystormworlds.land.TallFade.of(info.getName());
+    }
+
     /** Whether a place lies in a transition strip. */
     public boolean inStrip(WorldInfo info, double x, double z) { return pureOwner(info, x, z) == Integer.MIN_VALUE; }
 
@@ -457,9 +521,17 @@ public final class ZoneGenerator extends ChunkGenerator {
 
     @Override public void generateNoise(WorldInfo info, Random random, int x, int z, ChunkData chunk) {
         Plan plan = plan(info, x, z);
+        if (plan.joined() ? usesVanilla(plan) : source(plan.bottom).vanilla()) fadeTall(info, x, z, chunk);
         if (plan.joined() && usesVanilla(plan)) vanillaGround.put(key(x, z), uncarved(info, ground(chunk), x, z));
         ChunkGenerator alone = alone(plan);
         if (alone != null) alone.generateNoise(info, random, x, z, chunk);
+    }
+
+    /** 1.28.0: taller vanilla land near the land of a generator plugin is brought down (before anything reads its ground) */
+    private void fadeTall(WorldInfo info, int x, int z, ChunkData chunk) {
+        at.esoren.vystormworlds.land.TallFade fade = fade(info);
+        if (fade == null || !nearEdge(info, x, z, fade.band() + 8)) return;
+        fade.apply(chunk, x, z, (bx, bz) -> pluginDistance(info, bx, bz));
     }
 
     @Override public void generateSurface(WorldInfo info, Random random, int x, int z, ChunkData chunk) {

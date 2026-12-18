@@ -205,6 +205,78 @@ class DeepTest {
         assertEquals(dir.resolve("o"), r.entry("other.world").folder);
     }
 
+    // ------------------------------------------------------------------ extend up (1.27.0)
+
+    @Test void givenTheVanillaType_whenMadeTaller_thenTheTopMovesAndTheBottomStays() {
+        String vanilla = "{\"min_y\": -64, \"height\": 384, \"logical_height\": 384, \"has_skylight\": true}";
+        JsonObject up = JsonParser.parseString(DeepPack.dimensionType(vanilla, -64, 512)).getAsJsonObject();
+        assertEquals(-64, up.get("min_y").getAsInt());
+        assertEquals(576, up.get("height").getAsInt());
+        assertEquals(576, up.get("logical_height").getAsInt());
+        JsonObject both = JsonParser.parseString(DeepPack.dimensionType(vanilla, -256, 512)).getAsJsonObject();
+        assertEquals(-256, both.get("min_y").getAsInt());
+        assertEquals(768, both.get("height").getAsInt(), "-256..512 in one change");
+        assertTrue(both.get("has_skylight").getAsBoolean(), "everything else stays");
+        String lowLogical = "{\"min_y\": 0, \"height\": 256, \"logical_height\": 128}";
+        assertEquals(128, JsonParser.parseString(DeepPack.dimensionType(lowLogical, 0, 512)).getAsJsonObject().get("logical_height").getAsInt(),
+                "a logical height below the top (nether style) is kept");
+    }
+
+    @Test void givenRequestedTops_whenValidated_thenOnlyHigherMultiplesOf16InRange() {
+        assertNull(DeepPlan.validateTop(-64, 320, 512));
+        assertNull(DeepPlan.validateTop(-256, 320, 512));
+        assertNull(DeepPlan.validateTop(-64, 320, 2032));
+        assertEquals("deep-multiple-top", DeepPlan.validateTop(-64, 320, 500));
+        assertEquals("deep-not-higher", DeepPlan.validateTop(-64, 320, 320));
+        assertEquals("deep-not-higher", DeepPlan.validateTop(-64, 320, 256));
+        assertEquals("deep-range-top", DeepPlan.validateTop(-64, 320, 2048));
+        assertEquals("deep-range-top", DeepPlan.validateTop(-2032, 320, 2048));
+        assertEquals("deep-range", DeepPlan.validate(-64, 2032, -2048), "the bottom is checked against the new top");
+    }
+
+    @Test void givenAPlanWithANewTop_whenWrittenAndRead_thenItIsKeptAndOldPlansKeepTheirTop() throws Exception {
+        DeepPlan p = new DeepPlan();
+        p.oldMin = -64; p.newMin = -256; p.top = 320; p.newTop = 512;
+        assertTrue(p.down());
+        assertTrue(p.up());
+        File f = DeepPlan.file(dir.toFile());
+        p.write(f);
+        DeepPlan r = DeepPlan.read(f);
+        assertEquals(512, r.newTop);
+        assertEquals(320, r.top);
+        java.nio.file.Files.writeString(f.toPath(), "old-min-y: -64\nnew-min-y: -128\ntop: 320\n");
+        DeepPlan old = DeepPlan.read(f);
+        assertEquals(320, old.newTop, "plans of 1.25/1.26 kept the top");
+        assertFalse(old.up());
+        assertTrue(old.down());
+    }
+
+    @Test void givenAnOldChunkAndAHigherTop_whenPrepared_thenTheSkyGetsTheBiomeOfTheOldTop() {
+        // (Biome needs a running server on 26.x; the cells are worked out by a generic helper, tested with text)
+        java.util.List<Integer> at = new java.util.ArrayList<>();
+        java.util.List<String> out = new java.util.ArrayList<>();
+        DeepLand.sky(-64, 320, 512, (lx, lz) -> "top-" + lx + "-" + lz, at, out);
+        assertEquals(16 * (512 - 320) / 4, at.size(), "every 4x4x4 biome cell from y 320 to 511");
+        assertTrue(out.contains("top-12-12") && out.contains("top-0-0"));
+        for (int i = 0; i < at.size(); i++) assertEquals("top-" + (at.get(i) & 15) + "-" + (at.get(i) >> 4 & 15), out.get(i), "each column its own old top");
+        int lowest = at.stream().mapToInt(q -> q >> 8).min().orElseThrow(), highest = at.stream().mapToInt(q -> q >> 8).max().orElseThrow();
+        assertEquals(320 - -64, lowest, "rows count from the bottom");
+        assertEquals(508 - -64, highest);
+        at.clear();
+        DeepLand.sky(-256, 320, 320, (lx, lz) -> "x", at, out);
+        assertTrue(at.isEmpty(), "no higher top: nothing to do");
+        org.bukkit.ChunkSnapshot old = org.mockito.Mockito.mock(org.bukkit.ChunkSnapshot.class); // biomes null: nothing, and no block either
+        DeepLand.Prepared work = DeepLand.prepare(old, null, 1L, 0, 0, -64, -64, 320, 512, true);
+        assertEquals(0, work.at().length, "no block is set: the new rows are sky");
+    }
+
+    @Test void givenTheServerNoteAboutOldHeightMaps_whenChecked_thenOnlyThatNoteIsHidden() {
+        assertTrue(LogQuiet.matches("Ignoring heightmap data for chunk [0, 0], size does not match; expected: 43, got: 37"));
+        assertTrue(LogQuiet.matches(new org.apache.logging.log4j.message.ParameterizedMessage("Ignoring heightmap data for chunk {}, size does not match", "[1, 2]")));
+        assertFalse(LogQuiet.matches("Chunk [0, 0] could not be loaded"));
+        assertFalse(LogQuiet.matches(null));
+    }
+
     @Test void givenTwinNames_whenChecked_thenOnlyTheHiddenCopies() {
         assertTrue(DeepLand.twin("vwdeep_world"));
         assertTrue(DeepLand.twin("VWDEEP_x"));

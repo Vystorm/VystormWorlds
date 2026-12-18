@@ -21,8 +21,30 @@ final class JoinShape {
     final OldLand land;
     final int band, minY, maxY;
     private final long seed;
+    /** taller terrain (1.28.0): null for an ordinary join */
+    final Tall tall;
 
-    JoinShape(OldLand land, long seed, int band, int minY, int maxY, int sea) {
+    /**
+     * Taller vanilla terrain: the land below {@code from} is exactly as before, above it the new land is {@code stretch}
+     * times as tall. Near the old land the peaks are brought down to the height the old terrain had there.
+     */
+    record Tall(int from, double stretch) {
+        /** the old top slide of vanilla terrain (normal 240, amplified 304 = its {@code from}): nothing grew above it */
+        static final int OLD_SLIDE = 240, OLD_SLIDE_SIZE = 16;
+
+        /** the ground the land had before taller terrain, worked out from the new ground */
+        double before(int newGround) {
+            if (newGround <= from) return newGround;
+            double was = from + (newGround - from) / Math.max(1, stretch);
+            int slide = Math.max(from, OLD_SLIDE);
+            return was <= slide ? was : slide + OLD_SLIDE_SIZE * (1 - Math.exp(-(was - slide) / OLD_SLIDE_SIZE));
+        }
+    }
+
+    JoinShape(OldLand land, long seed, int band, int minY, int maxY, int sea) { this(land, seed, band, minY, maxY, sea, null); }
+
+    JoinShape(OldLand land, long seed, int band, int minY, int maxY, int sea, Tall tall) {
+        this.tall = tall;
         this.land = land;
         this.seed = seed;
         this.band = Math.max(16, band);
@@ -64,6 +86,7 @@ final class JoinShape {
     /** @param newGround first free y above the new land's ground, {@code newWater} its water top */
     Target target(OldLand.Field f, int x, int z, int newGround, int newWater) {
         int ownWater = Math.max(newGround, newWater);
+        if (tall != null) return tallTarget(f, newGround, ownWater);
         if (f == null || !f.known() || f.distance() >= reach()) return new Target(newGround, ownWater, 1, true);
         double d = f.distance();
         double wobble = 0.18 * band * Noise.at(seed, x / (0.8 * band), z / (0.8 * band)) * Math.min(1, d / 16);
@@ -80,6 +103,40 @@ final class JoinShape {
             else if (w < 0.3 && !Double.isNaN(f.waterLevel()) && f.waterLevel() > tg + 0.5) water = (int) Math.round(f.waterLevel());
         } else if (tg < sea && f.wet() > 0 && newWet) water = sea; // two seas meet
         return new Target(tg, water, w, false);
+    }
+
+    /**
+     * Taller terrain: only land that rises above {@link Tall#from} differs from the old land. Near the old land it is
+     * brought down to the height it had before, rising smoothly to its full height at the end of the band. Land below
+     * {@code from} is never touched (there old and new land are the same).
+     */
+    Target tallTarget(OldLand.Field f, int newGround, int ownWater) {
+        if (f == null || !f.known()) return new Target(newGround, ownWater, 1, true);
+        return fadeTarget(newGround, ownWater, f.distance());
+    }
+
+    /** taller land {@code distance} blocks from where it must have its old height (existing land, a zone edge) */
+    Target fadeTarget(int newGround, int ownWater, double distance) {
+        if (newGround <= tall.from() || distance >= band) return new Target(newGround, ownWater, 1, true);
+        double w = smooth(0, 1, Math.max(0, distance) / band);
+        double before = tall.before(newGround);
+        int tg = (int) Math.round(before + (newGround - before) * w);
+        if (tg >= newGround) return new Target(newGround, ownWater, 1, true);
+        int water = ownWater > newGround ? tg + (ownWater - newGround) : tg; // a mountain lake moves down with its ground
+        return new Target(tg, water, w, false);
+    }
+
+    /**
+     * A taller-terrain target applied only to the vanilla share of a place (1.28.0, worlds with generator zones): land of a
+     * plugin generator (share 0) keeps its height, a transition strip is moved by its vanilla part.
+     */
+    Target share(Target t, int newGround, int newWater, double vanillaShare) {
+        int ownWater = Math.max(newGround, newWater);
+        if (vanillaShare >= 0.999) return t;
+        if (vanillaShare <= 0.001) return new Target(newGround, ownWater, 1, true);
+        int tg = (int) Math.round(newGround + (t.ground() - newGround) * vanillaShare);
+        if (tg >= newGround) return new Target(newGround, ownWater, 1, true);
+        return new Target(tg, ownWater > newGround ? tg + (ownWater - newGround) : tg, t.share(), false);
     }
 
     /** share of the new height at relative band position t (0 = at the old land): a smooth rise with broad steps where the difference is high */

@@ -43,6 +43,8 @@ public final class SwitchPlan {
     }
 
     public static final int DEFAULT_BAND = 64, MIN_BAND = 16, MAX_BAND = 256;
+    /** the kind of the join after taller terrain was switched on (1.28.0) */
+    public static final String TALL = "tall";
 
     public final String world;
     /** the dimension folder of the world (with region/ and data/) */
@@ -74,6 +76,9 @@ public final class SwitchPlan {
     public String versionFrom = "", versionTo = "";
     /** the version check found nothing to join: the world keeps its land without a join */
     public boolean nothing;
+    /** 1.28.0, kind "tall": land below this y is as before; above it the new land is {@link #tallStretch} times taller */
+    public int tallFrom;
+    public double tallStretch = 1;
 
     public SwitchPlan(String world, Path folder) { this.world = world; this.folder = folder; }
 
@@ -101,6 +106,8 @@ public final class SwitchPlan {
         p.versionFrom = y.getString("version-from", "");
         p.versionTo = y.getString("version-to", "");
         p.nothing = y.getBoolean("nothing", false);
+        p.tallFrom = y.getInt("tall-from", 0);
+        p.tallStretch = y.getDouble("tall-stretch", 1);
         return p;
     }
 
@@ -130,6 +137,7 @@ public final class SwitchPlan {
             y.set("target", target);
             if (!versionFrom.isEmpty() || !versionTo.isEmpty()) { y.set("version-from", versionFrom); y.set("version-to", versionTo); }
             if (nothing) y.set("nothing", true);
+            if (kind.equals(TALL)) { y.set("tall-from", tallFrom); y.set("tall-stretch", tallStretch); }
         }
         return y.saveToString();
     }

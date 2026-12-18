@@ -91,6 +91,41 @@ class ZoneGeneratorTest {
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) for (int y = 0; y < 256; y++) assertSame(y < height ? rock : Material.AIR, chunk.block(x, y, z).getMaterial());
     }
 
+    /** 1.28.0: a vanilla world with a zone of a plugin generator (like a Strata zone): the share of vanilla land per place */
+    @Test void givenAVanillaWorldWithAPluginZone_whenAskedForTheVanillaShare_thenOneOutsideZeroInsideSmoothAcrossTheStrip() {
+        Flat zone = new Flat(130, Material.BASALT, false);
+        ZoneGenerator zoned = new ZoneGenerator(new ZoneSet(List.of(Zone.area(1000, Zone.OPEN, -Zone.OPEN, Zone.OPEN, "a")), 96, ZoneSet.Style.ROCKS, 256),
+                new ZoneGenerator.Source(null, null), List.of(new ZoneGenerator.Source(zone, BIOMES)), MATERIALS, text -> data(Material.WATER));
+        assertTrue(zoned.hasVanilla());
+        assertEquals(1, zoned.vanillaShare(INFO, 0, 0), 1e-9, "the vanilla world");
+        assertEquals(0, zoned.vanillaShare(INFO, 1600, 0), 1e-9, "the plugin zone");
+        double last = 1;
+        for (int x = 800; x <= 1200; x += 4) {
+            double v = zoned.vanillaShare(INFO, x, 0);
+            assertTrue(v <= last + 1e-9 && v >= 0 && v <= 1, "falls across the strip at x " + x);
+            assertEquals(zoned.inStrip(INFO, x, 0), v > 0 && v < 1, "between 0 and 1 only in the strip, x " + x);
+            last = v;
+        }
+        assertFalse(zoned(new Flat(70, Material.STONE, false), zone).hasVanilla(), "only plugin generators");
+    }
+
+    /** 1.28.0: where taller vanilla terrain fades: the distance of vanilla land to the edge of a plugin zone */
+    @Test void givenAVanillaWorldWithAPluginZone_whenAskedForTheDistanceToPluginLand_thenZeroInTheStripAndGrowingOutside() {
+        Flat zone = new Flat(130, Material.BASALT, false);
+        ZoneGenerator zoned = new ZoneGenerator(new ZoneSet(List.of(Zone.area(1000, Zone.OPEN, -Zone.OPEN, Zone.OPEN, "a")), 96, ZoneSet.Style.ROCKS, 256),
+                new ZoneGenerator.Source(null, null), List.of(new ZoneGenerator.Source(zone, BIOMES)), MATERIALS, text -> data(Material.WATER));
+        assertEquals(0, zoned.pluginDistance(INFO, 1600, 0), 1e-9, "plugin land");
+        double last = 0;
+        for (int x = 1000; x >= 600; x -= 8) {
+            double d = zoned.pluginDistance(INFO, x, 0);
+            if (zoned.inStrip(INFO, x, 0)) assertEquals(0, d, 1e-9, "strip at x " + x);
+            assertTrue(d >= last - 1e-6, "grows away from the zone, x " + x);
+            last = d;
+        }
+        assertTrue(zoned.pluginDistance(INFO, 0, 0) > 500, "far away");
+        assertEquals(0, zoned(new Flat(70, Material.STONE, false), zone).pluginDistance(INFO, 0, 0), 1e-9, "a world of plugin generators");
+    }
+
     @Test void givenPlacesFarFromTheEdge_whenGenerated_thenOneGeneratorAloneMadeThem() {
         Flat world = new Flat(70, Material.STONE, false), zone = new Flat(130, Material.BASALT, false);
         ZoneGenerator zoned = zoned(world, zone);

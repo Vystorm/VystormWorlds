@@ -208,6 +208,38 @@ class LandSwitchTest {
         assertFalse(shape.far(1, 0));
     }
 
+    /** 1.27.0: after extend-up the new land may rise far above the old top; the band uses world heights, no old limit */
+    @Test void givenATallerWorld_whenNewLandIs480_thenTheBandRampsFromTheOldSurfaceAboveTheOldTop() {
+        OldLand old = land();
+        JoinShape shape = new JoinShape(old, 1, 128, -256, 512, 63);
+        StringBuilder ramp = new StringBuilder();
+        int last = Integer.MIN_VALUE, biggestStep = 0;
+        for (int x = 0; x <= 192; x += 16) {
+            var f = OldLand.field(old.edgesNear(x, 0, x, 0, shape.reach() + 2), x + 0.5, 0.5);
+            int h = shape.target(f, x, 0, 480, 480).ground();
+            ramp.append(x).append(':').append(h).append(' ');
+            if (last != Integer.MIN_VALUE) { assertTrue(h >= last - 1, "it rises: " + ramp); biggestStep = Math.max(biggestStep, h - last); }
+            last = h;
+        }
+        var near = OldLand.field(old.edgesNear(0, 0, 0, 0, shape.reach() + 2), 0.5, 0.5);
+        assertTrue(shape.target(near, 0, 0, 480, 480).ground() <= 80, "at the old land the old height: " + ramp);
+        System.out.println("tall band ramp (x:ground) " + ramp);
+        assertEquals(480, last, "past the band the new land keeps its full height: " + ramp);
+        assertTrue(biggestStep < 480 - 70, "no cliff from old to new in one step: " + ramp);
+        // a column of the taller world (rows -256..511) moved down by the join keeps its rows up to the new top
+        short[] rows = new short[512 + 256];
+        for (int y = -256; y < 480; y++) rows[y + 256] = 1;
+        short[] out = shape.column(rows, 480, new JoinShape.Target(300, 300, 0.5, false), 0, new JoinShape.Blocks() {
+            public JoinShape.Kind kind(short id) { return id == 1 ? JoinShape.Kind.ROCK : JoinShape.Kind.AIR; }
+            public boolean wetFloor(short id) { return false; }
+            public short air() { return 0; } public short water() { return 2; } public short grass() { return 1; }
+            public short dirt() { return 1; } public short stone() { return 1; } public short andesite() { return 1; }
+        });
+        assertEquals(512 + 256, out.length);
+        assertEquals(1, out[299 + 256], "ground up to y 299");
+        assertEquals(0, out[300 + 256], "air from y 300");
+    }
+
     @Test void givenAColumn_whenMovedDown_thenTheSurfaceAndItsTreeMoveTogether() {
         JoinShape shape = new JoinShape(OldLand.empty(), 1, 64, 0, 40, 10);
         Ids ids = new Ids();

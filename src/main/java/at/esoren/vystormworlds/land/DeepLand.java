@@ -43,6 +43,11 @@ import org.bukkit.scheduler.BukkitTask;
  * running twice. The underground comes from the world's own generator where it can be asked: a hidden copy of the world
  * (same seed, same vanilla terrain, the same new height) generates the chunk, and its rows below the old bottom are
  * copied with their biomes, ores, caves and spawners. Otherwise Worlds makes its own (see {@link DeepColumn#own}).</p>
+ *
+ * <p>A higher top (1.27.0, "extend up") needs no blocks: the server keeps every saved section where it was and the new
+ * rows above the old top are open sky. Only their biome is wrong, because the server gives sections that were never
+ * saved the plains biome; the same job copies the biome of each column's old top upward (as vanilla did when 1.18 raised
+ * the top of old worlds). Its chunk mark is {@code vystormworlds:deep-top} = the new top.</p>
  */
 public final class DeepLand implements Listener {
     /** names of the hidden copies start with this; Worlds never lists or adopts such worlds */
@@ -72,7 +77,7 @@ public final class DeepLand implements Listener {
     }
     private final Host host;
     private final File root;
-    private final NamespacedKey mark;
+    private final NamespacedKey mark, markTop;
     private final Map<String, OldLand> lands = new HashMap<>();
     private final Map<String, Job> jobs = new HashMap<>();
     private DeepPlan plan;
@@ -83,6 +88,7 @@ public final class DeepLand implements Listener {
         this.host = host;
         this.root = new File(plugin.getDataFolder(), "deep");
         this.mark = new NamespacedKey(plugin, "deep-fill");
+        this.markTop = new NamespacedKey(plugin, "deep-top");
     }
 
     public static boolean twin(String worldName) { return worldName != null && worldName.toLowerCase(Locale.ROOT).startsWith(TWIN_PREFIX); }
@@ -142,6 +148,12 @@ public final class DeepLand implements Listener {
         try {
             DeepPlan p = DeepPlan.read(file);
             boolean changed = false;
+            if (p.tall) { // the pack with taller terrain is in effect from this start: it fades out at zone edges
+                java.util.Map<String, String> settings = new java.util.HashMap<>();
+                for (DeepPlan.Entry e : p.worlds.values()) settings.put(e.world, e.settings);
+                TallFade.activate(p.newMin, p.newTop, settings, TallFade.beforeTallFolder(dataFolder));
+            }
+            if (p.worlds.values().stream().anyMatch(e -> e.stage != DeepPlan.Stage.DONE)) LogQuiet.install(log);
             for (DeepPlan.Entry e : p.worlds.values()) {
                 if (e.stage != DeepPlan.Stage.RESTART) continue;
                 long start = System.nanoTime();
@@ -152,17 +164,53 @@ public final class DeepLand implements Listener {
                 File dir = new File(root, key(e.world));
                 dir.mkdirs();
                 land.write(new File(dir, LAND_FILE));
-                e.stage = DeepPlan.Stage.FILL;
+                e.stage = p.down() || p.up() ? DeepPlan.Stage.FILL : DeepPlan.Stage.DONE; // taller terrain alone fills nothing
                 e.total = land.chunkCount();
                 e.progress = 0;
+                if (p.tall && !p.tallBefore) prepareTallJoin(dataFolder, p, e, log);
                 p.log.add(java.time.Instant.now() + " " + e.world + ": " + land.chunkCount() + " old chunks to fill (" + seen + " in the region files)");
-                log.info("Vystorm Worlds: " + e.world + " gets a deeper underground (y " + p.newMin + " instead of " + p.oldMin + "); its "
-                        + land.chunkCount() + " existing chunks are filled below their old bottom (read in " + (System.nanoTime() - start) / 1_000_000 + " ms).");
+                if (!p.down() && !p.up()) log.info("Vystorm Worlds: " + e.world + " keeps its height y " + p.newMin + ".." + p.newTop + "; its " + land.chunkCount()
+                        + " existing chunks stay as they are (read in " + (System.nanoTime() - start) / 1_000_000 + " ms).");
+                else log.info("Vystorm Worlds: " + e.world + " gets the height y " + p.newMin + ".." + p.newTop + " (was y " + p.oldMin + ".." + p.top + "); its "
+                        + land.chunkCount() + " existing chunks are " + (p.down() ? "filled below their old bottom" : "") + (p.down() && p.up() ? " and " : "")
+                        + (p.up() ? "given their biome above their old top" : "") + " (read in " + (System.nanoTime() - start) / 1_000_000 + " ms).");
                 changed = true;
             }
             if (changed) p.write(file);
         } catch (IOException | RuntimeException failure) {
             log.log(Level.SEVERE, "Vystorm Worlds: the deeper overworld could not be prepared; the old chunks stay as they are for now", failure);
+        }
+    }
+
+    /** the plans folder of the joins to existing land (ExistingLand.FOLDER): its LandSwitch runs the join */
+    static final String JOIN_FOLDER = "existing-land";
+    /** blocks over which taller peaks rise from the old land to their full height */
+    public static final int TALL_BAND = 128;
+
+    /**
+     * 1.28.0: taller terrain is switched on. New vanilla land is the same as before below {@link DeepPack#TALL_FROM};
+     * where it rises above, it is brought down to the old height next to the land that exists and grows to its full
+     * height over {@link #TALL_BAND} blocks. Only worlds whose land comes from the vanilla generator: a generator plugin
+     * makes its own land and is left alone.
+     */
+    static void prepareTallJoin(File dataFolder, DeepPlan p, DeepPlan.Entry e, Logger log) {
+        if (e.way != DeepPlan.Way.GENERATOR && !e.vanillaZones) {
+            log.info("Vystorm Worlds: " + e.world + " gets its land from a generator plugin; taller vanilla terrain does not change it, nothing is joined.");
+            return;
+        }
+        DeepPack.TallShape shape = DeepPack.tallShape(e.settings, p.newTop);
+        String note = "taller vanilla terrain (top y " + p.newTop + "): land above y " + shape.from() + " grows " + shape.stretch() + " times";
+        try {
+            SwitchPlan plan = LandSwitch.prepareJoin(dataFolder, JOIN_FOLDER, e.world, e.folder, TALL_BAND, SwitchPlan.TALL, "tall terrain, top " + p.newTop,
+                    SwitchPlan.Stage.JOIN, note, log);
+            if (plan == null) return;
+            plan.tallFrom = shape.from();
+            plan.tallStretch = shape.stretch();
+            plan.write(SwitchPlan.file(new File(dataFolder, JOIN_FOLDER), e.world));
+            log.info("Vystorm Worlds: " + e.world + ": " + note + "; new peaks next to the existing land rise from its height over " + TALL_BAND + " blocks"
+                    + (e.vanillaZones ? " (only its vanilla land; zones of generator plugins keep their own)." : "."));
+        } catch (IOException | RuntimeException failure) {
+            log.log(Level.SEVERE, "Vystorm Worlds: the land of " + e.world + " could not be written down for taller terrain; new peaks next to it may end in a wall", failure);
         }
     }
 
@@ -190,16 +238,19 @@ public final class DeepLand implements Listener {
         if (p == null || twin(world.getName())) return null;
         DeepPlan.Entry e = p.entry(world.getName());
         if (e == null || e.stage == DeepPlan.Stage.RESTART) return null;
-        return world.getMinHeight() == p.newMin ? e : null;
+        return inForce(world, p) ? e : null;
     }
+
+    /** whether the world already has the plan's new height */
+    static boolean inForce(World world, DeepPlan p) { return world.getMinHeight() == p.newMin && world.getMaxHeight() == p.newTop; }
 
     private void attach(World world) {
         DeepPlan p = plan();
         if (p == null || twin(world.getName())) return;
         DeepPlan.Entry e = p.entry(world.getName());
         if (e == null || e.stage != DeepPlan.Stage.FILL) return;
-        if (world.getMinHeight() != p.newMin) {
-            plugin.getLogger().severe("Vystorm Worlds: " + world.getName() + " still starts at y " + world.getMinHeight() + ", not at y " + p.newMin
+        if (!inForce(world, p)) {
+            plugin.getLogger().severe("Vystorm Worlds: " + world.getName() + " has the height y " + world.getMinHeight() + ".." + world.getMaxHeight() + ", not y " + p.newMin + ".." + p.newTop
                     + ": the data pack " + "vystormworlds" + " is not active. Its old chunks are not filled; check /datapack list and restart.");
             return;
         }
@@ -220,11 +271,22 @@ public final class DeepLand implements Listener {
     }
 
     public boolean done(Chunk chunk) {
-        Integer v = chunk.getPersistentDataContainer().get(mark, PersistentDataType.INTEGER);
-        return v != null && plan != null && v <= plan.newMin;
+        if (plan == null) return false;
+        if (plan.down()) {
+            Integer v = chunk.getPersistentDataContainer().get(mark, PersistentDataType.INTEGER);
+            if (v == null || v > plan.newMin) return false;
+        }
+        if (plan.up()) {
+            Integer v = chunk.getPersistentDataContainer().get(markTop, PersistentDataType.INTEGER);
+            if (v == null || v < plan.newTop) return false;
+        }
+        return plan.down() || plan.up();
     }
 
-    private void markDone(Chunk chunk) { chunk.getPersistentDataContainer().set(mark, PersistentDataType.INTEGER, plan.newMin); }
+    private void markDone(Chunk chunk) {
+        if (plan.down()) chunk.getPersistentDataContainer().set(mark, PersistentDataType.INTEGER, plan.newMin);
+        if (plan.up()) chunk.getPersistentDataContainer().set(markTop, PersistentDataType.INTEGER, plan.newTop);
+    }
 
     /** Old chunks are filled when they load; new chunks of a vanilla world get their deep caves drained of lava. */
     @EventHandler(priority = EventPriority.LOWEST)
@@ -241,7 +303,7 @@ public final class DeepLand implements Listener {
             if (job != null) job.urgent(chunk.getX(), chunk.getZ());
             return;
         }
-        if (!event.isNewChunk() || done(chunk)) return;
+        if (!event.isNewChunk() || !plan.down() || done(chunk)) return; // a new chunk is made at the new height from the start
         try {
             if (e.way == DeepPlan.Way.GENERATOR) { if (drainLava()) drainNew(chunk); }
             else if (ownUnderground()) fillNew(chunk);
@@ -346,6 +408,36 @@ public final class DeepLand implements Listener {
      * way); without it Worlds' own underground is made from {@code seed}.
      */
     static Prepared prepare(ChunkSnapshot old, ChunkSnapshot fresh, long seed, int cx, int cz, int newMin, int oldMin) {
+        return prepare(old, fresh, seed, cx, cz, newMin, oldMin, 0, 0, true);
+    }
+
+    /**
+     * The whole work for one old chunk: the underground below {@code oldMin} (if {@code below} and the bottom went down)
+     * and the biomes from {@code oldTop} up to {@code newTop} (if the top went up), both packed from {@code newMin}.
+     */
+    static Prepared prepare(ChunkSnapshot old, ChunkSnapshot fresh, long seed, int cx, int cz, int newMin, int oldMin, int oldTop, int newTop, boolean below) {
+        Prepared down = below && newMin < oldMin ? prepareBelow(old, fresh, seed, cx, cz, newMin, oldMin) : Prepared.NOTHING;
+        if (newTop <= oldTop) return down;
+        List<Integer> biomeAt = new ArrayList<>();
+        List<org.bukkit.block.Biome> biomes = new ArrayList<>();
+        for (int i = 0; i < down.biomeAt().length; i++) { biomeAt.add(down.biomeAt()[i]); biomes.add(down.biomes()[i]); }
+        sky(newMin, oldTop, newTop, (lx, lz) -> old.getBiome(lx, oldTop - 1, lz), biomeAt, biomes);
+        return new Prepared(down.at(), down.blocks(), biomeAt.stream().mapToInt(Integer::intValue).toArray(), biomes.toArray(new org.bukkit.block.Biome[0]));
+    }
+
+    /** the biome cells from {@code oldTop} up to {@code newTop}: each 4x4 column gets {@code topOf(lx, lz)}, its biome at the old top */
+    static <B> void sky(int newMin, int oldTop, int newTop, java.util.function.BiFunction<Integer, Integer, B> topOf, List<Integer> at, List<B> out) {
+        for (int lz = 0; lz < 16; lz += 4) for (int lx = 0; lx < 16; lx += 4) {
+            B top = topOf.apply(lx, lz);
+            if (top == null) continue;
+            for (int y = oldTop; y < newTop; y += 4) {
+                at.add(pack(lx, y - newMin, lz));
+                out.add(top);
+            }
+        }
+    }
+
+    private static Prepared prepareBelow(ChunkSnapshot old, ChunkSnapshot fresh, long seed, int cx, int cz, int newMin, int oldMin) {
         int n = oldMin - newMin + DeepColumn.OLD_ROWS;
         Ids ids = new Ids();
         short[][] own = fresh == null ? DeepColumn.own(seed, cx, cz, newMin, oldMin, ids) : null;
@@ -454,7 +546,7 @@ public final class DeepLand implements Listener {
         int sx = spawn.getBlockX() >> 4, sz = spawn.getBlockZ() >> 4;
         list.sort(java.util.Comparator.comparingLong(c -> (c[0] - sx) * (c[0] - sx) + (c[1] - sz) * (c[1] - sz)));
         World twin = null;
-        if (e.way == DeepPlan.Way.GENERATOR) {
+        if (e.way == DeepPlan.Way.GENERATOR && plan.down()) { // a higher top alone needs no copy
             twin = host.twin(e);
             if (twin == null || twin.getMinHeight() != plan.newMin) {
                 plugin.getLogger().warning("Vystorm Worlds: the generator of " + world.getName() + " cannot be asked for the deep rows"
@@ -467,8 +559,10 @@ public final class DeepLand implements Listener {
         }
         Job job = new Job(world, twin, e, list);
         jobs.put(key(world.getName()), job);
-        plugin.getLogger().info("Vystorm Worlds: filling " + list.size() + " old chunks of " + world.getName() + " below y " + plan.oldMin
-                + " (" + (twin != null ? "from the world's generator" : e.way == DeepPlan.Way.NONE ? "nothing to fill" : "Worlds' own underground") + "), nearest to the spawn first.");
+        String below = !plan.down() ? "" : "below y " + plan.oldMin + " (" + (twin != null ? "from the world's generator" : e.way == DeepPlan.Way.NONE ? "nothing to fill" : "Worlds' own underground") + ")";
+        String above = !plan.up() ? "" : "biomes from y " + plan.top + " up to y " + plan.newTop;
+        plugin.getLogger().info("Vystorm Worlds: finishing " + list.size() + " old chunks of " + world.getName() + ": " + below + (below.isEmpty() || above.isEmpty() ? "" : ", ")
+                + above + "; nearest to the spawn first.");
         job.task = tasks().timer(20L, 1L, job::tick);
     }
 
@@ -539,7 +633,7 @@ public final class DeepLand implements Listener {
                     return;
                 }
                 Chunk chunk = pair[0], other = pair[1];
-                if (done(chunk) || entry.way == DeepPlan.Way.NONE) {
+                if (done(chunk) || entry.way == DeepPlan.Way.NONE && !plan.up()) {
                     if (!done(chunk)) markDone(chunk);
                     finished(k);
                     return;
@@ -548,10 +642,11 @@ public final class DeepLand implements Listener {
                 List<Tile> tiles = tiles(other, plan.oldMin);
                 if (other != null) twin.unloadChunkRequest(cx, cz);
                 long seed = world.getSeed();
-                int newMin = plan.newMin, oldMin = plan.oldMin;
+                int newMin = plan.newMin, oldMin = plan.oldMin, oldTop = plan.top, newTop = plan.newTop;
+                boolean below = entry.way != DeepPlan.Way.NONE;
                 tasks().async(() -> {
                     Prepared work;
-                    try { work = prepare(old, fresh, seed, cx, cz, newMin, oldMin); }
+                    try { work = prepare(old, fresh, seed, cx, cz, newMin, oldMin, oldTop, newTop, below); }
                     catch (RuntimeException bad) {
                         plugin.getLogger().log(Level.WARNING, "Vystorm Worlds: deep fill of chunk " + cx + " " + cz + " failed", bad);
                         work = null;
@@ -588,8 +683,9 @@ public final class DeepLand implements Listener {
             plan.log.add(java.time.Instant.now() + " " + world.getName() + ": " + entry.filled + " old chunks filled (" + entry.way.name().toLowerCase(Locale.ROOT) + ")");
             saveQuietly();
             if (twin != null) host.dropTwin(twin);
-            plugin.getLogger().info("Vystorm Worlds: the old chunks of " + world.getName() + " are filled down to y " + plan.newMin + " (" + entry.filled + " chunks, "
-                    + fillNanos.get() / 1_000_000 + " ms on the main thread, " + (System.nanoTime() - started) / 1_000_000_000 + " s).");
+            plugin.getLogger().info("Vystorm Worlds: the old chunks of " + world.getName() + " are done for the height y " + plan.newMin + ".." + plan.newTop + " (" + entry.filled + " chunks, "
+                    + fillNanos.get() / 1_000_000 + " ms on the main thread, " + (System.nanoTime() - started) / 1_000_000_000 + " s"
+                    + (LogQuiet.hidden() > 0 ? ", " + LogQuiet.hidden() + " server notes 'Ignoring heightmap data' hidden: the server rebuilt those height maps" : "") + ").");
         }
 
         void cancel() {

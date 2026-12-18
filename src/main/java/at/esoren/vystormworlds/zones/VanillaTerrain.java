@@ -74,8 +74,28 @@ final class VanillaTerrain implements Heights {
 
     int sea() { return sea; }
 
+    // what OldTerrain (1.28.0) needs to ask the old terrain the same way
+    Object generator() { return generator; }
+    Object level() { return level; }
+    Object oceanFloor() { return oceanFloor; }
+    String heightName() { return baseHeight.getName(); }
+
+    /** 1.28.0: taller vanilla terrain brought down near zone edges; answers the faded height of a column */
+    interface Fade { int height(int x, int z, int ground, int water); }
+
+    private volatile Fade fade;
+
+    void fade(Fade fade) { this.fade = fade; }
+
     /** @param ground true: ground below water, false: with water */
     int height(int x, int z, boolean ground) {
+        Fade f = fade;
+        if (f == null) return raw(x, z, ground);
+        int g = raw(x, z, true);
+        return ground ? f.height(x, z, g, g) : f.height(x, z, g, Math.max(g, raw(x, z, false)));
+    }
+
+    private int raw(int x, int z, boolean ground) {
         try { return (int) baseHeight.invoke(generator, x, z, ground ? oceanFloor : surface, level, random); }
         catch (ReflectiveOperationException failure) { throw new IllegalStateException(failure); }
     }

@@ -38,6 +38,11 @@ public final class LandJoin {
 
     /** The old land of a world: read from {@code folder} if it was stored, else scanned from the region files and stored there. */
     public static LandJoin open(World world, File regionDir, File folder, int band, NamespacedKey mark, java.util.logging.Logger log) throws IOException {
+        return open(world, regionDir, folder, band, mark, log, null);
+    }
+
+    /** @param tall the taller terrain whose peaks are brought down to the old land (1.28.0), or null for an ordinary join */
+    public static LandJoin open(World world, File regionDir, File folder, int band, NamespacedKey mark, java.util.logging.Logger log, JoinShape.Tall tall) throws IOException {
         File file = new File(folder, LAND_FILE);
         OldLand land;
         if (file.isFile()) land = OldLand.read(file);
@@ -52,10 +57,37 @@ public final class LandJoin {
                     + (System.nanoTime() - start) / 1_000_000 + " ms); the new land next to them is joined over " + band + " blocks.");
         }
         int sea = world.getSeaLevel();
-        return new LandJoin(land, new JoinShape(land, world.getSeed(), band, world.getMinHeight(), world.getMaxHeight(), sea), mark);
+        return new LandJoin(land, new JoinShape(land, world.getSeed(), band, world.getMinHeight(), world.getMaxHeight(), sea, tall), mark);
     }
 
     public int oldChunks() { return land.chunkCount(); }
+
+    /** share of vanilla terrain per place (taller-terrain joins only; default: all vanilla) */
+    private volatile java.util.function.DoubleBinaryOperator vanilla = (x, z) -> 1;
+
+    void vanillaShare(java.util.function.DoubleBinaryOperator share) { this.vanilla = share; }
+
+    /** taller terrain faded at zone edges (1.28.0): the fade and the distance of a place to such an edge */
+    private volatile TallFade fade;
+    private volatile java.util.function.DoubleBinaryOperator fadeDistance;
+
+    void zoneFade(TallFade fade, java.util.function.DoubleBinaryOperator distance) { this.fade = fade; this.fadeDistance = distance; }
+
+    /**
+     * A column near a zone edge was already brought down by the fade there: the join works from its full taller height,
+     * so the land ends at the lower of both (never lowered twice). Null where the fade does not matter.
+     */
+    private JoinShape.Target faded(OldLand.Field field, int x, int z, int ground, int water) {
+        TallFade f = fade;
+        if (f == null || shape.tall == null || ground <= f.from()) return null;
+        double d = fadeDistance.applyAsDouble(x + 0.5, z + 0.5);
+        if (d >= f.band()) return null;
+        int full = f.original(x, z, ground, d), ownWater = Math.max(ground, water);
+        if (full < 0) return new JoinShape.Target(ground, ownWater, 1, true); // at its old height already
+        JoinShape.Target t = shape.target(field, x, z, full, full + (ownWater - ground));
+        if (t.own() || t.ground() >= ground) return new JoinShape.Target(ground, ownWater, 1, true);
+        return new JoinShape.Target(t.ground(), ownWater > ground ? t.ground() + (ownWater - ground) : t.ground(), t.share(), false);
+    }
 
     public boolean isOld(int cx, int cz) { return land.isOld(cx, cz); }
 
@@ -119,7 +151,10 @@ public final class LandJoin {
         JoinShape.Target[] targets = new JoinShape.Target[256];
         for (int i = 0; i < 256; i++) {
             int x = (cx << 4) + (i & 15), z = (cz << 4) + (i >> 4);
-            targets[i] = shape.target(OldLand.field(edges, x + 0.5, z + 0.5), x, z, ground[i], water[i]);
+            OldLand.Field field = OldLand.field(edges, x + 0.5, z + 0.5);
+            targets[i] = faded(field, x, z, ground[i], water[i]);
+            if (targets[i] == null) targets[i] = shape.target(field, x, z, ground[i], water[i]);
+            if (shape.tall != null && !targets[i].own()) targets[i] = shape.share(targets[i], ground[i], water[i], vanilla.applyAsDouble(x + 0.5, z + 0.5));
         }
         long changed = 0;
         int[] shift = new int[256];

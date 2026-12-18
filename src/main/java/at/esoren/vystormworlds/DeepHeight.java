@@ -27,6 +27,11 @@ import org.bukkit.entity.Player;
  * deeper together; the admin sees the list before confirming. A data pack in the main world sets the new height and
  * moves the vanilla terrain down with it (applied at the next start); {@link DeepLand} then fills the chunks that existed
  * below their old bottom. Raising the bottom or lowering the top is refused: blocks would be lost.
+ *
+ * <p>{@code extend-up NEW_TOP_Y} (1.27.0) raises the top the same way, alone or together with {@code extend-down} in one
+ * restart: the dimension type gets the new top, the terrain settings stay (vanilla land is not changed); the server keeps
+ * every saved section of the old chunks, the new rows above are sky, and {@link DeepLand} gives that sky the biome of
+ * the old top.</p>
  */
 final class DeepHeight {
     private final FullMode plugin;
@@ -41,29 +46,43 @@ final class DeepHeight {
 
     private void send(CommandSender s, String key, Object... args) { plugin.lang().send(s, key, args); }
 
-    /** What the admin asked for: {@code [status] | extend-down Y [confirm] | cancel}. */
-    record Request(String op, int newMin, boolean confirmed, String error) {
+    /**
+     * What the admin asked for: {@code [status] | extend-down Y [extend-up Y] [confirm] | extend-up Y [confirm] | cancel}.
+     * {@code newMin}/{@code newTop} are null where that side stays.
+     */
+    record Request(String op, Integer newMin, Integer newTop, boolean tall, boolean confirmed, String error) {
         static Request parse(String[] args, int start) {
             String op = args.length > start ? args[start].toLowerCase(Locale.ROOT) : "status";
-            int newMin = 0;
-            boolean confirmed = false;
+            Integer newMin = null, newTop = null;
+            boolean confirmed = false, tall = false;
             String error = null;
-            int i = start + 1;
+            int i = start;
             switch (op) {
-                case "status", "cancel" -> { }
-                case "extend-down", "down", "extend" -> {
-                    op = "extend-down";
-                    if (args.length <= i) error = "deep-usage";
-                    else try { newMin = Integer.parseInt(args[i++].replace("_", "")); } catch (NumberFormatException bad) { error = "deep-bad-number"; }
-                }
-                case "extend-up", "up", "raise", "lower-top", "shrink", "set" -> error = "deep-only-down";
+                case "status", "cancel" -> i++;
+                case "extend-down", "down", "extend", "extend-up", "up", "terrain" -> op = "extend";
+                case "raise", "lower-top", "shrink", "set" -> error = "deep-only-grow";
                 default -> error = "deep-usage";
             }
             for (; error == null && i < args.length; i++) {
-                if (args[i].equalsIgnoreCase("confirm")) confirmed = true;
+                String word = args[i].toLowerCase(Locale.ROOT);
+                if (op.equals("extend") && !confirmed && (word.equals("extend-down") || word.equals("down") || word.equals("extend") || word.equals("extend-up") || word.equals("up"))) {
+                    boolean up = word.endsWith("up");
+                    if (up ? newTop != null : newMin != null) { error = "deep-usage"; break; }
+                    if (args.length <= i + 1) { error = "deep-usage"; break; }
+                    int value;
+                    try { value = Integer.parseInt(args[++i].replace("_", "")); } catch (NumberFormatException bad) { error = "deep-bad-number"; break; }
+                    if (up) newTop = value; else newMin = value;
+                } else if (op.equals("extend") && !confirmed && word.equals("terrain")) {
+                    // 1.28.0: taller vanilla terrain; there is no way back to the lower one (new land would end in walls)
+                    if (tall || args.length <= i + 1) { error = "deep-usage"; break; }
+                    String how = args[++i].toLowerCase(Locale.ROOT);
+                    if (how.equals("tall") || how.equals("taller") || how.equals("high")) tall = true;
+                    else { error = how.equals("normal") || how.equals("vanilla") ? "deep-tall-keep" : "deep-usage"; break; }
+                } else if (word.equals("confirm")) confirmed = true;
                 else error = "deep-usage";
             }
-            return new Request(op, newMin, confirmed, error);
+            if (error == null && op.equals("extend") && newMin == null && newTop == null && !tall) error = "deep-usage";
+            return new Request(op, newMin, newTop, tall, confirmed, error);
         }
     }
 
@@ -96,12 +115,14 @@ final class DeepHeight {
         send(sender, "deep-status", "world", name, "min", min, "max", max);
         if (e != null) {
             String progress = land.status(name);
-            send(sender, "deep-status-plan", "from", plan.oldMin, "to", plan.newMin,
+            send(sender, "deep-status-plan", "from", plan.oldMin + ".." + plan.top, "to", plan.newMin + ".." + plan.newTop,
                     "stage", plugin.lang().plain(sender, "deep-stage-" + e.stage.name().toLowerCase(Locale.ROOT)),
-                    "way", plugin.lang().plain(sender, "deep-way-" + e.way.name().toLowerCase(Locale.ROOT)),
                     "progress", progress.isBlank() ? e.progress + "/" + e.total : progress);
+            if (plan.down()) send(sender, "deep-status-way", "way", plugin.lang().plain(sender, "deep-way-" + e.way.name().toLowerCase(Locale.ROOT)));
         }
-        send(sender, "deep-options", "label", label, "world", name, "example", Math.max(-2032, min - 192));
+        if (plan != null && plan.tall) send(sender, "deep-status-tall", "from", DeepPack.TALL_FROM);
+        if (min > -2032) send(sender, "deep-options", "label", label, "world", name, "example", Math.max(-2032, min - 192));
+        if (max < 2032) send(sender, "deep-options-up", "label", label, "world", name, "example", Math.min(2032, Math.max(512, max + 128)));
     }
 
     private void cancel(CommandSender sender, String name) {
@@ -111,7 +132,7 @@ final class DeepHeight {
             send(sender, "deep-too-late", "world", name); return;
         }
         try {
-            removePack();
+            restorePack(plan.oldMin, plan.top, plan.tallBefore);
             for (DeepPlan.Entry e : plan.worlds.values()) e.stage = DeepPlan.Stage.DONE;
             plan.log.add(java.time.Instant.now() + " cancelled by " + sender.getName());
             land.save(plan, false);
@@ -149,9 +170,11 @@ final class DeepHeight {
         if (w != null && w.kind == WorldKind.VOID) { e.way = DeepPlan.Way.NONE; return e; }
         String settings = null;
         try { Path f = GenSettings.file(folder); settings = f == null ? null : GenSettings.read(f); } catch (IOException unreadable) { settings = null; }
-        if (plugged) e.way = DeepPlan.Way.OWN;
+        e.vanillaZones = world != null ? world.getGenerator() instanceof at.esoren.vystormworlds.zones.ZoneGenerator zones && zones.hasVanilla()
+                : w != null && w.generator.none() && !w.zones.active().isEmpty();
+        if (plugged) { e.way = DeepPlan.Way.OWN; if (e.vanillaZones && settings != null) e.settings = settings; } // the shape of its vanilla land
         else if (settings != null) { e.way = DeepPlan.Way.GENERATOR; e.settings = settings; }
-        else if (w != null && w.kind == WorldKind.FLAT || flatType(world, w)) { flat.add(name); return null; }
+        else if (w != null && w.kind == WorldKind.FLAT || flatType(world, w)) { flat.add(name); e.way = DeepPlan.Way.NONE; return e; } // a deeper bottom is refused for it
         else { e.way = DeepPlan.Way.GENERATOR; e.settings = settingsOf(w); }
         return e;
     }
@@ -172,36 +195,54 @@ final class DeepHeight {
         if (running != null && running.stage() != DeepPlan.Stage.DONE) { send(sender, "deep-busy", "world", name, "label", label); return; }
         int currentMin = world != null ? world.getMinHeight() : Bukkit.getWorlds().getFirst().getMinHeight();
         int top = world != null ? world.getMaxHeight() : Bukkit.getWorlds().getFirst().getMaxHeight();
-        String problem = DeepPlan.validate(currentMin, top, r.newMin());
-        if (problem != null) { send(sender, problem, "world", name, "min", currentMin, "value", r.newMin()); return; }
+        int newMin = r.newMin() != null ? r.newMin() : currentMin, newTop = r.newTop() != null ? r.newTop() : top;
+        boolean down = r.newMin() != null, up = r.newTop() != null;
+        boolean tallBefore = running != null && running.tall, tall = r.tall() || tallBefore;
+        if (r.tall() && !tallBefore && newTop < DeepPack.TALL_MIN_TOP) { send(sender, "deep-tall-low", "world", name, "max", newTop, "value", DeepPack.TALL_MIN_TOP); return; }
+        if (r.tall() && tallBefore && !down && !up) { send(sender, "deep-tall-already", "world", name); return; }
+        if (up) {
+            String problem = DeepPlan.validateTop(newMin, top, newTop);
+            if (problem != null) { send(sender, problem, "world", name, "max", top, "value", newTop); return; }
+        }
+        if (down) {
+            String problem = DeepPlan.validate(currentMin, newTop, newMin);
+            if (problem != null) { send(sender, problem, "world", name, "min", currentMin, "value", newMin); return; }
+        }
         if (plugin.manager().paths().datapackLevel() == null) { send(sender, "deep-failed", "error", "no main world folder for the data pack"); return; }
         List<String> flat = new ArrayList<>();
         List<DeepPlan.Entry> worlds = affected(flat);
-        if (!flat.isEmpty()) { send(sender, "deep-flat", "worlds", String.join(", ", flat)); return; }
-        String list = String.join(", ", worlds.stream().map(e -> e.world + " (" + plugin.lang().plain(sender, "deep-way-" + e.way.name().toLowerCase(Locale.ROOT)) + ")").toList());
+        if (down && !flat.isEmpty()) { send(sender, "deep-flat", "worlds", String.join(", ", flat)); return; }
+        String list = String.join(", ", worlds.stream().map(e -> e.world + (down ? " (" + plugin.lang().plain(sender, "deep-way-" + e.way.name().toLowerCase(Locale.ROOT)) + ")" : "")).toList());
         if (!r.confirmed()) {
-            send(sender, "deep-explain", "from", currentMin, "to", r.newMin());
+            if (down) send(sender, "deep-explain", "from", currentMin, "to", newMin);
+            if (up) send(sender, "deep-explain-up", "from", top, "to", newTop);
             send(sender, "deep-explain-worlds", "worlds", list);
-            send(sender, "deep-explain-keep");
+            if (down) send(sender, "deep-explain-keep");
+            if (up) send(sender, "deep-explain-keep-up");
+            if (r.tall() && !tallBefore) send(sender, "deep-explain-tall", "top", DeepPack.tallPeak(newTop), "from", DeepPack.TALL_FROM, "band", DeepLand.TALL_BAND);
+            send(sender, "deep-explain-final");
             if (sender instanceof Player p) {
                 String[] withConfirm = java.util.Arrays.copyOf(args, args.length + 1);
                 withConfirm[args.length] = "confirm";
                 plugin.dialogs().confirm(plugin.owner(), p, plugin.lang().plain(p, "deep-confirm-title", "world", name),
-                        plugin.lang().plain(p, "deep-confirm", "from", currentMin, "to", r.newMin(), "worlds", list),
+                        plugin.lang().plain(p, "deep-confirm", "from", currentMin + ".." + top, "to", newMin + ".." + newTop, "worlds", list),
                         () -> command(p, label, withConfirm), () -> send(p, "deep-cancelled", "world", name), Player::isOnline);
             } else send(sender, "deep-confirm-console", "command", "/" + label + " " + String.join(" ", args));
             return;
         }
         DeepPlan plan = new DeepPlan();
         plan.oldMin = currentMin;
-        plan.newMin = r.newMin();
+        plan.newMin = newMin;
         plan.top = top;
+        plan.newTop = newTop;
+        plan.tall = tall;
+        plan.tallBefore = tallBefore;
         plan.by = sender.getName();
         plan.created = java.time.Instant.now().toString();
         for (DeepPlan.Entry e : worlds) plan.add(e);
         plan.log.add(plan.created + " asked by " + sender.getName() + ": " + String.join(" ", args) + " -> " + list);
         try {
-            writePack(plan.newMin);
+            writePack(plan.newMin, plan.newTop, plan.tall);
             land.save(plan, true);
         } catch (IOException | RuntimeException failure) {
             send(sender, "deep-failed", "error", failure.getMessage());
@@ -209,7 +250,7 @@ final class DeepHeight {
         }
         plugin.audit(sender, name, "/worlds " + String.join(" ", args));
         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "save-all");
-        send(sender, "deep-saved-restart", "world", name, "label", label, "to", plan.newMin);
+        send(sender, plan.down() || plan.up() ? "deep-saved-restart" : "deep-saved-restart-tall", "world", name, "label", label, "to", plan.newMin, "top", plan.newTop);
     }
 
     // ------------------------------------------------------------------------------------------ the data pack
@@ -219,7 +260,13 @@ final class DeepHeight {
 
     static String settingsFile(String settings) { return "data/minecraft/worldgen/noise_settings/" + settings + ".json"; }
 
-    private void writePack(int newMin) throws IOException {
+    /**
+     * Writes the whole height state {@code newMin..newTop} (always worked out from the server's vanilla files, so a
+     * second change keeps the first): the dimension type, and the terrain settings moved down when the bottom is below
+     * vanilla's. A higher top alone never changes the terrain settings; {@code tall} (1.28.0) makes them taller
+     * and pins the features anchored to the top ({@link DeepPack#tallSettings}).
+     */
+    private void writePack(int newMin, int newTop, boolean tall) throws IOException {
         ClassLoader server = plugin.owner().getServer().getClass().getClassLoader();
         Path pack = DimensionPack.folder(plugin.manager().paths().datapackLevel());
         var files = plugin.core().data().files();
@@ -227,22 +274,53 @@ final class DeepHeight {
         int vanillaMin = DeepPack.range(type)[0];
         // everything is worked out before the first file is written: a half-written pack would mix two heights
         java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
-        out.put(TYPE_FILE, DeepPack.dimensionType(type, newMin));
-        var lookup = DeepPack.densityFunctions(server);
-        for (String s : DeepPack.SETTINGS) {
+        out.put(TYPE_FILE, DeepPack.dimensionType(type, newMin, newTop));
+        int vanillaTop = vanillaMin + DeepPack.range(type)[1];
+        if (newMin != vanillaMin || tall) {
+            var lookup = DeepPack.densityFunctions(server);
+            for (String s : DeepPack.SETTINGS) {
+                String vanilla;
+                try { vanilla = DeepPack.read(server, settingsFile(s)); } catch (IOException missing) { continue; }
+                String settings = newMin != vanillaMin ? DeepPack.noiseSettings(vanilla, lookup, vanillaMin, newMin) : vanilla;
+                out.put(settingsFile(s), tall ? DeepPack.tallSettings(settings, lookup, newTop) : settings);
+                // 1.28.0: the land without taller terrain, for the fade at the edges of generator zones (TallFade)
+                if (tall) {
+                    Path before = at.esoren.vystormworlds.land.TallFade.beforeTallFolder(plugin.owner().getDataFolder()).toPath();
+                    Files.createDirectories(before);
+                    files.write(before.resolve(s + ".json"), settings.getBytes(StandardCharsets.UTF_8));
+                }
+            }
+        }
+        if (tall) for (String f : DeepPack.TALL_FEATURES) {
             String vanilla;
-            try { vanilla = DeepPack.read(server, settingsFile(s)); } catch (IOException missing) { continue; }
-            out.put(settingsFile(s), DeepPack.noiseSettings(vanilla, lookup, vanillaMin, newMin));
+            try { vanilla = DeepPack.read(server, featureFile(f)); } catch (IOException missing) { continue; }
+            String fixed = DeepPack.anchorToVanillaTop(vanilla, vanillaTop);
+            if (fixed != null) out.put(featureFile(f), fixed);
         }
         if (!Files.isRegularFile(pack.resolve("pack.mcmeta")))
             files.write(pack.resolve("pack.mcmeta"), DimensionPack.packMeta(DimensionPack.dataFormat(server)).getBytes(StandardCharsets.UTF_8));
         for (var e : out.entrySet()) files.write(pack.resolve(e.getKey()), e.getValue().getBytes(StandardCharsets.UTF_8));
+        if (newMin == vanillaMin && !tall) for (String s : DeepPack.SETTINGS) Files.deleteIfExists(pack.resolve(settingsFile(s)));
+        if (!tall) for (String f : DeepPack.TALL_FEATURES) Files.deleteIfExists(pack.resolve(featureFile(f)));
+    }
+
+    static String featureFile(String feature) { return "data/minecraft/worldgen/placed_feature/" + feature + ".json"; }
+
+    /**
+     * A cancelled change: back to the height the worlds have now. Before 1.27.0 the files were simply removed, which
+     * would also have taken back an earlier, finished change; now the earlier state is written again.
+     */
+    private void restorePack(int min, int top, boolean tall) throws IOException {
+        int[] vanilla = DeepPack.range(DeepPack.read(plugin.owner().getServer().getClass().getClassLoader(), TYPE_FILE));
+        if (min == vanilla[0] && top == vanilla[0] + vanilla[1] && !tall) removePack();
+        else writePack(min, top, tall);
     }
 
     private void removePack() throws IOException {
         Path pack = DimensionPack.folder(plugin.manager().paths().datapackLevel());
         Files.deleteIfExists(pack.resolve(TYPE_FILE));
         for (String s : DeepPack.SETTINGS) Files.deleteIfExists(pack.resolve(settingsFile(s)));
+        for (String f : DeepPack.TALL_FEATURES) Files.deleteIfExists(pack.resolve(featureFile(f)));
     }
 
     // ------------------------------------------------------------------------------------------ host for the fill
@@ -296,9 +374,21 @@ final class DeepHeight {
 
     /** tab completion after {@code height WORLD} */
     static List<String> complete(String[] args) {
-        if (args.length == 3) return List.of("status", "extend-down", "cancel");
-        if (args.length == 4 && args[2].equalsIgnoreCase("extend-down")) return List.of("-128", "-256", "-512");
-        if (args.length == 5 && args[2].equalsIgnoreCase("extend-down")) return List.of("confirm");
-        return List.of();
+        if (args.length == 3) return List.of("status", "extend-down", "extend-up", "terrain", "cancel");
+        String first = args[2].toLowerCase(Locale.ROOT);
+        if (args.length < 4 || !first.startsWith("extend") && !first.equals("terrain")) return List.of();
+        String before = args[args.length - 2].toLowerCase(Locale.ROOT);
+        if (before.equals("extend-down")) return List.of("-128", "-256", "-512");
+        if (before.equals("extend-up")) return List.of("384", "448", "512");
+        if (before.equals("terrain")) return List.of("tall");
+        if (before.equals("confirm")) return List.of();
+        boolean hasDown = false, hasUp = false, hasTerrain = false;
+        for (int i = 2; i < args.length - 1; i++) { hasDown |= args[i].equalsIgnoreCase("extend-down"); hasUp |= args[i].equalsIgnoreCase("extend-up"); hasTerrain |= args[i].equalsIgnoreCase("terrain"); }
+        List<String> out = new ArrayList<>();
+        if (!hasDown) out.add("extend-down");
+        if (!hasUp) out.add("extend-up");
+        if (!hasTerrain) out.add("terrain");
+        out.add("confirm");
+        return out;
     }
 }

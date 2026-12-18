@@ -13,10 +13,12 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /**
- * A deeper overworld as the admin confirmed it ({@code plugins/VystormWorlds/deep/plan.yml}). The overworld height is
+ * A taller overworld as the admin confirmed it ({@code plugins/VystormWorlds/deep/plan.yml}): deeper ({@code extend-down},
+ * 1.25.0), higher ({@code extend-up}, 1.27.0) or both in one restart. The overworld height is
  * one setting of the whole server (the dimension type), so the plan covers every overworld that uses it: each gets its
  * own stage, way and progress. Stages: {@link Stage#RESTART} (the data pack is written, the next start applies it),
- * {@link Stage#FILL} (the chunks that existed are filled below their old bottom), {@link Stage#DONE}.
+ * {@link Stage#FILL} (the chunks that existed are filled below their old bottom and get their biome in the new sky),
+ * {@link Stage#DONE}.
  */
 public final class DeepPlan {
     public enum Stage { RESTART, FILL, DONE }
@@ -39,16 +41,27 @@ public final class DeepPlan {
         public long seed;
         public boolean structures = true;
         public long progress, filled, total;
+        /** 1.28.0: generator zones with vanilla land (the world itself or a zone), so taller terrain joins that land */
+        public boolean vanillaZones;
 
         public Entry(String world, Path folder) { this.world = world; this.folder = folder; }
     }
 
     public static final int LAVA_ROWS = 10;
 
-    public int oldMin, newMin, top;
+    /** the bottom before and after; {@code top} is the top before, {@code newTop} after (equal when only the bottom moves) */
+    public int oldMin, newMin, top, newTop;
+    /** 1.28.0: taller vanilla terrain after this change, and before it (it is never switched off again) */
+    public boolean tall, tallBefore;
     public String by = "", created = "";
     public final Map<String, Entry> worlds = new LinkedHashMap<>();
     public List<String> log = new ArrayList<>();
+
+    /** whether the bottom goes down (the old chunks get a new underground) */
+    public boolean down() { return newMin < oldMin; }
+
+    /** whether the top goes up (the old chunks get the biome of their old top in the new sky) */
+    public boolean up() { return newTop > top; }
 
     public Entry entry(String world) { return worlds.get(world.toLowerCase(Locale.ROOT)); }
 
@@ -71,6 +84,14 @@ public final class DeepPlan {
         return null;
     }
 
+    /** Checks a requested new top (the first y above the world); returns a lang key for the problem, or null when it is fine. */
+    public static String validateTop(int min, int currentTop, int newTop) {
+        if (newTop % 16 != 0) return "deep-multiple-top";
+        if (newTop <= currentTop) return "deep-not-higher";
+        if (newTop > 2032 || newTop - min > 4064) return "deep-range-top";
+        return null;
+    }
+
     public static DeepPlan read(File file) throws IOException {
         YamlConfiguration y = new YamlConfiguration();
         try { y.load(file); } catch (InvalidConfigurationException bad) { throw new IOException(file + ": " + bad.getMessage()); }
@@ -78,6 +99,9 @@ public final class DeepPlan {
         p.oldMin = y.getInt("old-min-y", -64);
         p.newMin = y.getInt("new-min-y", -64);
         p.top = y.getInt("top", 320);
+        p.newTop = y.getInt("new-top", p.top); // plans before 1.27.0 kept the top
+        p.tall = y.getBoolean("tall-terrain", false);
+        p.tallBefore = y.getBoolean("tall-terrain-before", false);
         p.by = y.getString("by", "");
         p.created = y.getString("created", "");
         p.log = new ArrayList<>(y.getStringList("log"));
@@ -94,6 +118,7 @@ public final class DeepPlan {
             e.progress = s.getLong("progress", 0);
             e.filled = s.getLong("filled", 0);
             e.total = s.getLong("total", 0);
+            e.vanillaZones = s.getBoolean("vanilla-zones", false);
             p.add(e);
         }
         return p;
@@ -112,10 +137,13 @@ public final class DeepPlan {
     /** The plan as YAML (cheap, no file access). */
     public String text() {
         YamlConfiguration y = new YamlConfiguration();
-        y.options().setHeader(List.of("Vystorm Worlds: the overworld is made deeper (from y " + oldMin + " down to y " + newMin + "). Written by the plugin; /worlds height WORLD shows it."));
+        y.options().setHeader(List.of("Vystorm Worlds: the overworld height changes from y " + oldMin + ".." + top + " to y " + newMin + ".." + newTop
+                + " (top = first y above the world). Written by the plugin; /worlds height WORLD shows it."));
         y.set("old-min-y", oldMin);
         y.set("new-min-y", newMin);
         y.set("top", top);
+        y.set("new-top", newTop);
+        if (tall || tallBefore) { y.set("tall-terrain", tall); y.set("tall-terrain-before", tallBefore); }
         y.set("by", by);
         y.set("created", created);
         for (Entry e : worlds.values()) {
@@ -130,6 +158,7 @@ public final class DeepPlan {
             y.set(k + ".progress", e.progress);
             y.set(k + ".filled", e.filled);
             y.set(k + ".total", e.total);
+            if (e.vanillaZones) y.set(k + ".vanilla-zones", true);
         }
         y.set("log", log);
         return y.saveToString();

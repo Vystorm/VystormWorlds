@@ -67,6 +67,10 @@ public final class LandSwitch implements Listener {
         VersionCheck.Sampler sampler(World world);
         /** middle difference in blocks from which the land counts as changed */
         double threshold();
+        /** 1.28.0: how much of the land at a place is vanilla terrain (taller-terrain joins touch only that share) */
+        default java.util.function.DoubleBinaryOperator vanillaShare(World world) { return (x, z) -> 1; }
+        /** 1.28.0: blocks to the nearest zone edge with a plugin generator's land where taller terrain fades, or null */
+        default java.util.function.DoubleBinaryOperator zoneFade(World world) { return null; }
     }
 
     private final Checker checker;
@@ -284,8 +288,15 @@ public final class LandSwitch implements Listener {
         if (join != null) return join;
         File dir = SwitchPlan.file(root, plan.world).getParentFile();
         if (!new File(dir, LandJoin.LAND_FILE).isFile()) return null;
-        try { join = LandJoin.open(world, null, dir, plan.band, mark, plugin.getLogger()); }
+        boolean tall = SwitchPlan.TALL.equals(plan.kind);
+        try { join = LandJoin.open(world, null, dir, plan.band, mark, plugin.getLogger(), tall ? new JoinShape.Tall(plan.tallFrom, plan.tallStretch) : null); }
         catch (IOException bad) { plugin.getLogger().warning("Vystorm Worlds: old land of " + world.getName() + " unreadable: " + bad.getMessage()); return null; }
+        if (tall && checker != null) {
+            join.vanillaShare(checker.vanillaShare(world));
+            java.util.function.DoubleBinaryOperator distance = checker.zoneFade(world);
+            TallFade fade = TallFade.of(world.getName());
+            if (distance != null && fade != null) join.zoneFade(fade, distance);
+        }
         joins.put(key(world.getName()), join);
         return join;
     }

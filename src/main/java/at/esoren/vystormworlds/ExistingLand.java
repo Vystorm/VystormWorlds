@@ -54,6 +54,10 @@ final class ExistingLand implements Listener {
         this.land = new LandSwitch(plugin.owner(), FOLDER, plan -> { }, (w, x, z) -> plugin.core().compat().platform().getChunkAtAsync(w, x, z), new LandSwitch.Checker() {
             @Override public VersionCheck.Sampler sampler(World world) { return ExistingLand.sampler(world); }
             @Override public double threshold() { return ExistingLand.threshold(plugin.owner().getConfig()); }
+            @Override public java.util.function.DoubleBinaryOperator vanillaShare(World world) { return ExistingLand.vanillaShare(world); }
+            @Override public java.util.function.DoubleBinaryOperator zoneFade(World world) {
+                return world.getGenerator() instanceof ZoneGenerator zones && zones.fades(world) ? (x, z) -> zones.pluginDistance(world, x, z) : null;
+            }
         });
     }
 
@@ -316,6 +320,16 @@ final class ExistingLand implements Listener {
             @Override public boolean vanilla(int x, int z) { return vanilla; } // a plugin generator: the game version does not make its land
             @Override public int ground(int x, int z) { return ground.applyAsInt(x, z); }
         };
+    }
+
+    /**
+     * 1.28.0: the share of vanilla terrain per place, for the join of taller terrain: in a world with generator zones only
+     * the vanilla land (and its part of a transition strip) is joined, land of a plugin generator stays as it is.
+     */
+    static java.util.function.DoubleBinaryOperator vanillaShare(World world) {
+        org.bukkit.generator.ChunkGenerator generator = world.getGenerator();
+        if (generator instanceof ZoneGenerator zones) return (x, z) -> zones.vanillaShare(world, x, z);
+        return generator == null ? (x, z) -> 1 : (x, z) -> 0;
     }
 
     /** A zone edge finished later rewrote a chunk of a band: it is joined to the old land again. */
