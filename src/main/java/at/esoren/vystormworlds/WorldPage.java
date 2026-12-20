@@ -81,7 +81,9 @@ final class WorldPage {
     }
 
     static Panel render(PanelContext ctx, View v, Handlers h) {
-        Panel panel = Panel.page(ctx.text("world-title", "world", v.world())).subtitle(v.title()).icon(Ui.item(v.icon())).size(Panel.Size.LARGE);
+        Panel panel = Panel.page(ctx.text("world-title", "world", v.world())).icon(Ui.item(v.icon())).size(Panel.Size.LARGE);
+        // 1.29.0: the display name only when it says more than the world name in the title
+        if (!plainName(v.title()).equalsIgnoreCase(v.world())) panel.subtitle(v.title());
         String tab = TABS.contains(v.tab()) ? v.tab() : "overview";
         Ui.Tabs tabs = Ui.tabs("page-tabs")
                 .tab("overview", ctx.text("page-tab-overview"), overview(ctx, v, h))
@@ -118,16 +120,18 @@ final class WorldPage {
     // ------------------------------------------------------------------ tabs
 
     private static Ui.Box overview(PanelContext ctx, WorldPage.View v, Handlers h) {
+        // 1.29.0: short keys (screens cut Kv keys above ~11 letters)
         Ui.Kv stats = Ui.kv().id("world-stats")
                 .row(ctx.text("create-type"), ctx.text("kind-" + v.kind()))
                 .row(ctx.text("panel-state"), ctx.text(v.busy() ? "page-state-busy" : v.loaded() ? "state-loaded" : "state-unloaded"))
                 .row(ctx.text("page-seed"), v.seed()).row(ctx.text("create-generator"), v.generator())
-                .row(ctx.text("page-height"), v.height()).row(ctx.text("w-group"), v.group())
+                .row(ctx.text("panel-height"), v.height()).row(ctx.text("panel-group"), v.group())
                 .row(ctx.text("panel-players"), Integer.toString(v.players()))
-                .row(ctx.text("panel-chunks"), Integer.toString(v.chunks())).row(ctx.text("panel-entities"), Integer.toString(v.entities()));
+                .row(ctx.text("panel-chunks-short"), Integer.toString(v.chunks())).row(ctx.text("panel-entities"), Integer.toString(v.entities()));
         Ui.Box box = Ui.col().gap(6).child(stats);
         if (!v.error().isBlank()) box.child(Ui.text(ctx.text("info-error", "error", v.error())).id("load-error"));
-        box.child(Ui.text(v.inside().isEmpty() ? ctx.text("page-nobody") : ctx.text("page-inside", "players", String.join(", ", v.inside()))).id("inside"));
+        // 1.29.0: "Nobody is in this world" repeated "Players 0" above; only names are worth a line
+        if (!v.inside().isEmpty()) box.child(Ui.text(ctx.text("page-inside", "players", String.join(", ", v.inside()))).id("inside"));
         Ui.Box buttons = Ui.row().gap(4).wrap();
         if (v.loaded() && v.may("go")) buttons.child(button(ctx, h, "go", "page-go", Material.ENDER_PEARL).id("overview-go").primary());
         if (v.loaded() && v.may("send")) buttons.child(button(ctx, h, "send", "page-send", Material.PLAYER_HEAD).id("overview-send").tooltip(ctx.text("page-send-desc")));
@@ -137,7 +141,7 @@ final class WorldPage {
             buttons.child(button(ctx, h, "game-rules", "page-game-rules", Material.COMMAND_BLOCK).tooltip(ctx.text("page-game-rules-desc")));
         if (v.may("zones")) buttons.child(button(ctx, h, "zones", "zone-open-menu", Material.FILLED_MAP).tooltip(ctx.text("zone-open-menu-desc")));
         if (v.may("generator") && !v.kind().equals("nether") && !v.kind().equals("end"))
-            buttons.child(button(ctx, h, "generator", "gen-open-menu", Material.GRASS_BLOCK).tooltip(ctx.text("gen-open-menu-desc")));
+            buttons.child(button(ctx, h, "generator", "create-generator", Material.GRASS_BLOCK).tooltip(ctx.text("gen-open-menu-desc")));
         if (v.loaded() && v.may("pregen")) buttons.child(button(ctx, h, "pregen", "pregen-open-menu", Material.MAP).tooltip(ctx.text("pregen-open-menu-desc")));
         if (v.may("settings-dialog")) buttons.child(button(ctx, h, "dialog", "page-dialog", Material.COMPARATOR).ghost().tooltip(ctx.text("w-dialog-lore")));
         if (v.may("info")) buttons.child(button(ctx, h, "info", "page-info", Material.BOOK).ghost().tooltip(ctx.text("page-info-desc")));
@@ -153,9 +157,9 @@ final class WorldPage {
     }
 
     private static Ui.Box access(PanelContext ctx, View v, Handlers h) {
-        Ui.Section section = Ui.section(ctx.text("page-tab-access")).list();
+        Ui.Section section = Ui.section("").id("access-list").list();   // 1.29.0: the tab is the heading, no repeat
         for (String key : ACCESS) section.child(control(ctx, v, h, key));
-        section.child(Ui.input("exact-price", ctx.text("panel-exact-price")).value(v.value("price")).maxLength(32).submitOnEnter()
+        section.child(Ui.input("exact-price", ctx.text("panel-exact-fee")).value(v.value("price")).maxLength(32).submitOnEnter()
                 .tooltip(ctx.text("panel-exact-price-desc")).onChange((a, value) -> refresh(a, h.stage(a, "price", value))));
         Ui.Box box = Ui.col().gap(6).child(section)
                 .child(Ui.text(ctx.text("page-entry-node", "node", Access.permission(v.world()))).id("entry-node"));
@@ -164,7 +168,7 @@ final class WorldPage {
     }
 
     private static Ui.Box border(PanelContext ctx, View v, Handlers h) {
-        Ui.Section section = Ui.section(ctx.text("page-tab-border")).list();
+        Ui.Section section = Ui.section("").id("border-list").list();   // 1.29.0: the tab is the heading, no repeat
         for (String key : BORDER) section.child(control(ctx, v, h, key));
         Ui.Box buttons = Ui.row().gap(4).wrap();
         if (v.may("apply") && v.inWorld()) buttons.child(button(ctx, h, "center-here", "page-center-here", Material.COMPASS));
@@ -295,6 +299,11 @@ final class WorldPage {
         else options.add("auto");
         for (String w : v.worlds()) if (!w.equalsIgnoreCase(v.world())) options.add(w);
         return options;
+    }
+
+    /** The display name without MiniMessage tags and legacy colour codes. */
+    static String plainName(String title) {
+        return title == null ? "" : title.replaceAll("<[^>]*>", "").replaceAll("[&§][0-9a-fk-orA-FK-OR]", "").strip();
     }
 
     private static double parse(String value) {

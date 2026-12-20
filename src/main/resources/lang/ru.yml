@@ -375,7 +375,7 @@ selector-admin: '<dark_gray>Shift-left-click: настройки мира'
 selector-none: <gray>Никаких других миров
 selector-spawn: "<yellow>Спавн этого мира"
 selector-spawn-lore: "<gray>Телепорт на спавн мира, в котором вы находитесь"
-selector-to-admin: <gold>Мировое управление
+selector-to-admin: "<gold>Управление мирами"
 mode-survival: выживание
 mode-creative: творческий
 mode-adventure: Приключение
@@ -464,7 +464,7 @@ create-help: Выберите имя и тип. Семя, генератор и 
   высота сборки требует перезагрузки сервера до того, как мир будет существовать.
 create-name: Имя (a-z, 0-9, _ и -)
 create-type: Тип
-create-generator: генератор
+create-generator: "Генератор"
 create-generator-id: Ид генератора или параметры (опционально, Plugin:id также работает здесь)
 create-seed: Семя (пустое = случайное)
 create-structures: Структуры (деревни, храмы...)
@@ -1036,7 +1036,7 @@ page-tab-access: "Доступ"
 page-tab-border: "Граница"
 page-tab-spawn: "Спавн"
 page-tab-copies: "Копии"
-page-tab-danger: "Опасная зона"
+page-tab-danger: "Опасно"
 page-back-list: "Все миры"
 page-copy: "Копия команды"
 page-copy-button: "[Копировать]"
@@ -1153,6 +1153,12 @@ create-biomes: "Поставщик биомов (необязательно, Plu
 send-failed: "Не удалось переместить {player} в {world}."
 unload-confirm: "В мире {world} игроков: {players}. Подтвердите командой /{label} unload {world} confirm."
 panel-hub: "Главная"
+panel-spawn-here: "Спавн здесь"
+panel-manage: "Управление"
+panel-group: "Группа"
+panel-chunks-short: "Чанки"
+panel-height: "Высота"
+panel-exact-fee: "Точная цена"
 usage-unload: "<gray>/{label} unload МИР [confirm]"
 clone-height: "Миры с нестандартной высотой нельзя клонировать."
 height-companions: "Создайте связанные измерения отдельно после перезапуска."

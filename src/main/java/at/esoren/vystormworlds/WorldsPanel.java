@@ -66,8 +66,8 @@ final class WorldsPanel {
     }
 
     static Panel overview(PanelContext ctx, Overview o, Actions actions, boolean favoritesOn) {
+        // 1.29.0: no subtitle; the title and the buttons say it
         Panel panel = Panel.page(ctx.text(o.admin() ? "vmenu-admin" : "vmenu-worlds"))
-                .subtitle(ctx.text(o.admin() ? "vmenu-admin-desc" : "vmenu-worlds-desc"))
                 .icon(Ui.item(o.admin() ? Material.COMPASS : Material.FILLED_MAP)).size(Panel.Size.LARGE);
         panel.child(Ui.input("search", ctx.text("panel-search")).value(o.search()).maxLength(80)
                 .search((a, value) -> refresh(a, actions.state(a.player(), o.admin(), "search", value))));
@@ -123,23 +123,26 @@ final class WorldsPanel {
                     .value(o.arrival()).tooltip(ctx.text("arrival-desc"))
                     .onChange((a, value) -> refresh(a, actions.arrival(a.player(), value))));
         if (!o.admin()) {
-            panel.footer(Ui.button("previous").label(ctx.text("page-back")).icon(Ui.item(Material.ARROW)).ghost().disabled(o.page() == 0)
-                            .onClick(a -> refresh(a, actions.state(a.player(), false, "page", Integer.toString(o.page() - 1)))),
-                    Ui.button("next").label(ctx.text("page-next")).icon(Ui.item(Material.ARROW)).ghost().disabled(o.page() + 1 >= o.pages())
-                            .onClick(a -> refresh(a, actions.state(a.player(), false, "page", Integer.toString(o.page() + 1)))),
-                    leave(ctx, actions, "spawn", "selector-spawn", Material.RED_BED, ""));
+            // 1.29.0: most used first (spawn, visits), page arrows only when there is a second page, short labels
+            panel.footer(leave(ctx, actions, "spawn", "panel-spawn-here", Material.RED_BED, "").tooltip(ctx.text("selector-spawn-lore")));
             if (o.trip().equals("visit")) panel.footer(leave(ctx, actions, "visits", "visit-button", Material.SPYGLASS, "").tooltip(ctx.text("visit-desc")));
             else if (o.trip().equals("leave")) panel.footer(leave(ctx, actions, "leave", "leave-button", Material.OAK_DOOR, "").tooltip(ctx.text("leave-desc")));
-            if (o.canAdmin()) panel.footer(leave(ctx, actions, "admin", "selector-to-admin", Material.COMPASS, ""));
+            if (o.pages() > 1)
+                panel.footer(Ui.button("previous").label(ctx.text("page-previous")).icon(Ui.item(Material.ARROW)).ghost().disabled(o.page() == 0)
+                                .onClick(a -> refresh(a, actions.state(a.player(), false, "page", Integer.toString(o.page() - 1)))),
+                        Ui.button("next").label(ctx.text("page-next")).icon(Ui.item(Material.ARROW)).ghost().disabled(o.page() + 1 >= o.pages())
+                                .onClick(a -> refresh(a, actions.state(a.player(), false, "page", Integer.toString(o.page() + 1)))));
+            if (o.canAdmin()) panel.footer(leave(ctx, actions, "admin", "panel-manage", Material.COMPASS, "").tooltip(ctx.text("vmenu-admin-desc")));
         } else {
+            // 1.29.0: most used first; the chat list and reload last
             panel.footer(leave(ctx, actions, "create", "admin-create", Material.EMERALD, "").primary(),
                     leave(ctx, actions, "import", "admin-import", Material.CHEST, ""),
-                    leave(ctx, actions, "templates", "admin-templates", Material.SPYGLASS, ""),
                     leave(ctx, actions, "groups", "admin-groups", Material.ENDER_CHEST, ""),
-                    leave(ctx, actions, "reload", "admin-reload", Material.REPEATER, ""),
-                    leave(ctx, actions, "list", "admin-list", Material.BOOK, ""),
+                    leave(ctx, actions, "templates", "admin-templates", Material.SPYGLASS, ""),
+                    leave(ctx, actions, "config", "admin-config", Material.COMPARATOR, ""),
                     leave(ctx, actions, "selector", "admin-selector", Material.FILLED_MAP, ""),
-                    leave(ctx, actions, "config", "admin-config", Material.COMPARATOR, ""));
+                    leave(ctx, actions, "list", "admin-list", Material.BOOK, "").ghost(),
+                    leave(ctx, actions, "reload", "admin-reload", Material.REPEATER, "").ghost());
         }
         extensions(ctx, panel, o.admin());
         return panel;
@@ -190,10 +193,11 @@ final class WorldsPanel {
     }
 
     private static Ui.Kv stats(PanelContext ctx, Row row, boolean admin) {
+        // 1.29.0: short keys (screens cut Kv keys above ~11 letters); players only when no capacity bar shows them
         Ui.Kv stats = Ui.kv().id("world-stats").row(ctx.text("create-type"), ctx.text("kind-" + row.kind()))
-                .row(ctx.text("w-group"), row.group()).row(ctx.text("panel-state"), ctx.text(row.loaded() ? "state-loaded" : "state-unloaded"))
-                .row(ctx.text("panel-players"), Integer.toString(row.players()));
-        if (admin) stats.row(ctx.text("panel-chunks"), Integer.toString(row.chunks())).row(ctx.text("panel-entities"), Integer.toString(row.entities()));
+                .row(ctx.text("panel-group"), row.group()).row(ctx.text("panel-state"), ctx.text(row.loaded() ? "state-loaded" : "state-unloaded"));
+        if (admin || row.limit() <= 0) stats.row(ctx.text("panel-players"), Integer.toString(row.players()));
+        if (admin) stats.row(ctx.text("panel-chunks-short"), Integer.toString(row.chunks())).row(ctx.text("panel-entities"), Integer.toString(row.entities()));
         return stats;
     }
 

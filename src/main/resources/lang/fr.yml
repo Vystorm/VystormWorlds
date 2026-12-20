@@ -379,7 +379,7 @@ selector-admin: '<dark_gray>Maj-gauche-clic : paramètres du monde'
 selector-none: <gray>Aucun autre monde
 selector-spawn: "<yellow>Point d'apparition de ce monde"
 selector-spawn-lore: "<gray>Téléportation au point d'apparition du monde où vous êtes"
-selector-to-admin: <gold>Gestion mondiale
+selector-to-admin: "<gold>Gestion des mondes"
 mode-survival: Survie
 mode-creative: Créatif
 mode-adventure: Aventure
@@ -434,7 +434,7 @@ w-icon-lore: |-
   <yellow>Cliquez avec la nouvelle icône dans votre main (main vide: par défaut)
 w-price: Taxe d'entrée
 w-player-limit: Limite du joueur (0 = aucun)
-w-group: Groupe d ' inventaire
+w-group: "Groupe d'inventaire"
 w-respawn-world: "Monde de réapparition"
 w-nether: "Nether lié"
 w-end: "End lié"
@@ -469,7 +469,7 @@ create-help: Choisissez un nom et tapez. La graine, le générateur et la hauteu
   avant que le monde n'existe.
 create-name: Nom (a-z, 0-9, _ et -)
 create-type: Type
-create-generator: Groupe électrogène
+create-generator: "Générateur"
 create-generator-id: id ou paramètres du générateur (optionnel, Plugin:id fonctionne également ici)
 create-seed: Semences (vide = aléatoire)
 create-structures: Structures (villages, temples...)
@@ -1040,9 +1040,9 @@ page-tab-rules: "Règles"
 page-tab-travel: "Voyage"
 page-tab-access: "Accès"
 page-tab-border: "Bordure"
-page-tab-spawn: "Apparition"
+page-tab-spawn: "Spawn"
 page-tab-copies: "Copies"
-page-tab-danger: "Zone de danger"
+page-tab-danger: "Danger"
 page-back-list: "Les mondes"
 page-copy: "Copier cmd"
 page-copy-button: "[Copier]"
@@ -1159,6 +1159,12 @@ create-biomes: "Fournisseur de biomes (facultatif, Plugin[:id])"
 send-failed: "Impossible de téléporter {player} vers {world}."
 unload-confirm: "{world} contient {players} joueur(s). Confirmez avec /{label} unload {world} confirm."
 panel-hub: "Accueil"
+panel-spawn-here: "Spawn ici"
+panel-manage: "Gérer"
+panel-group: "Groupe"
+panel-chunks-short: "Chunks"
+panel-height: "Hauteur"
+panel-exact-fee: "Prix exact"
 usage-unload: "<gray>/{label} unload MONDE [confirm]"
 clone-height: "Les mondes à hauteur personnalisée ne peuvent pas être clonés."
 height-companions: "Créez les dimensions associées séparément après le redémarrage."
@@ -1250,7 +1256,7 @@ move-notice: "<yellow>Tout le monde ici est amené vers {world}."
 moved-all: "<green>{count} joueurs amenés de {world} vers {target}."
 moved-some: "<yellow>{count} joueurs amenés de {world} vers {target} ; {failed} n’ont pas pu l’être (règles d’entrée de {target} ou aucun endroit sûr)."
 move-no-target: "<yellow>Il n’y a aucun autre monde chargé où les amener."
-page-move: "Déplacer tout le monde"
+page-move: "Déplacer tous"
 page-move-desc: "Envoie tout le monde de ce monde au point d’apparition d’un autre monde"
 page-move-title: "Déplacer tout le monde de {world}"
 page-move-target: "Vers quel monde"

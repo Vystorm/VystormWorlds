@@ -76,6 +76,32 @@ class WorldPageTest {
         assertNull(PanelTesting.find(doc, "apply"), "nothing pending: no Apply");
     }
 
+    @Test void menuPolish_worldPageDropsRepeatsAndUsesShortNames() throws Exception {
+        var doc = PanelTesting.render(WorldPage.render(context("en"), view("overview", true, false, 0, Map.of(), everything(), false), handlers));
+        assertFalse(doc.toString().contains("\"Farm\""), "1.29.0: display name equal to the world name is not repeated");
+        assertNull(PanelTesting.find(doc, "inside"), "nobody inside: the Players row says it");
+        String stats = PanelTesting.find(doc, "world-stats").toString();
+        assertTrue(stats.contains("Height") && stats.contains("Group") && stats.contains("Chunks"), stats);
+        assertFalse(stats.contains("Inventory group") || stats.contains("Loaded chunks") || stats.contains("Build height"), stats);
+        assertEquals("Generator", PanelTesting.plain(PanelTesting.find(doc, "generator").get("label")));
+        assertTrue(PanelTesting.find(doc, "page-tabs").toString().contains("\"Danger\""));
+        assertEquals("", WorldPage.plainName(null));
+        assertEquals("Farm", WorldPage.plainName("<gold>Farm</gold>"));
+        assertEquals("Farm", WorldPage.plainName("&6Farm"));
+    }
+
+    @Test void menuPolish_accessAndBorderTabsDoNotRepeatTheTabNameAsHeading() throws Exception {
+        for (String tab : List.of("access", "border")) {
+            var doc = PanelTesting.render(WorldPage.render(context("en"), view(tab, true, false, 0, Map.of(), everything(), true), handlers));
+            JsonObject list = PanelTesting.find(doc, tab + "-list");
+            assertNotNull(list, tab);
+            String label = tab.equals("access") ? "Access" : "Border";
+            assertTrue(PanelTesting.find(doc, "page-tabs").toString().contains("\"" + label + "\""), tab);
+            String title = list.has("title") ? PanelTesting.plain(list.get("title")) : "";
+            assertEquals("", title, tab + ": the list section draws no heading row repeating the tab label");
+        }
+    }
+
     @Test void givenPendingChanges_whenRendered_thenApplyConfirmsAndListsThemAndCopyAndDiscardExist() throws Exception {
         Map<String, String> pending = new LinkedHashMap<>(Map.of("pvp", "false"));
         pending.put("time-lock", "noon");

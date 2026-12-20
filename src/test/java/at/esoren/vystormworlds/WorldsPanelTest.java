@@ -97,6 +97,27 @@ class WorldsPanelTest {
         assertTrue(doc.toString().contains("not loaded"));
     }
 
+    @Test void menuPolish_selectorIsShortAndOrderedByUse() throws Exception {
+        var doc = PanelTesting.render(WorldsPanel.overview(context("en"), personal("spawn", "visit"), actions));
+        assertFalse(doc.toString().contains("Travel to the other worlds"), "1.29.0: no subtitle");
+        assertNull(PanelTesting.find(doc, "previous"), "one page: no arrows");
+        assertNull(PanelTesting.find(doc, "next"));
+        assertEquals("Spawn here", PanelTesting.plain(PanelTesting.find(doc, "spawn").get("label")));
+        String stats = PanelTesting.find(doc, "world-stats").toString();
+        assertTrue(stats.contains("Group") && !stats.contains("Inventory group"), stats);
+        assertFalse(stats.contains("Players"), "the capacity bar shows the players");
+        var admin = PanelTesting.render(WorldsPanel.overview(context("en"), overview(true, true, false,
+                List.of(row("farm", true, false)), "farm"), actions)).toString();
+        assertTrue(admin.indexOf("\"create\"") < admin.indexOf("\"groups\"") && admin.indexOf("\"config\"") < admin.indexOf("\"list\"")
+                && admin.indexOf("\"list\"") < admin.indexOf("\"reload\""), "admin footer by use");
+        assertTrue(admin.contains("Chunks") && !admin.contains("Loaded chunks"));
+        for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn"))
+            for (String key : List.of("panel-spawn-here", "panel-manage", "panel-group", "panel-chunks-short", "panel-height", "panel-exact-fee", "page-tab-danger")) {
+                String label = lang().plain(code, key);
+                assertTrue(!label.equals(key) && label.length() <= 13, code + " " + key + " " + label);
+            }
+    }
+
     private WorldsPanel.Overview personal(String arrival, String trip) {
         return new WorldsPanel.Overview(List.of(row("farm", true, false)), false, false, false, "farm", 0, 1, "",
                 new Ui.Sort("name", false), "20 TPS", arrival, trip);

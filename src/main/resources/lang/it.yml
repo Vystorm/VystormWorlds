@@ -378,7 +378,7 @@ selector-admin: '<dark_gray>Shift-left-click: impostazioni del mondo'
 selector-none: <gray>Nessun altro mondo
 selector-spawn: "<yellow>Spawn di questo mondo"
 selector-spawn-lore: "<gray>Teletrasporto allo spawn del mondo in cui sei"
-selector-to-admin: <gold>Gestione del mondo
+selector-to-admin: "<gold>Gestione dei mondi"
 mode-survival: Sopravvivenza
 mode-creative: Creativo
 mode-adventure: Avventura
@@ -468,7 +468,7 @@ create-help: Scegli un nome e un tipo. Seed, generatore e l'altezza di costruzio
   esista.
 create-name: Nome (a-z, 0-9, _ e -)
 create-type: Tipo
-create-generator: Generatore di generatore
+create-generator: "Generatore"
 create-generator-id: Generator id o parametri (opzionale, Plugin:id funziona anche qui)
 create-seed: Seed (vuoto = casuale)
 create-structures: Strutture (villaggi, templi ...)
@@ -1034,14 +1034,14 @@ menu-ran: "<gray>Eseguito: {command}"
 panel-settings: "Impostazioni"
 page-state-error: "errore di caricamento"
 page-state-busy: "occupato"
-page-tab-overview: "Panoramica"
+page-tab-overview: "Riepilogo"
 page-tab-rules: "Regole"
 page-tab-travel: "Viaggio"
 page-tab-access: "Accesso"
 page-tab-border: "Confine"
-page-tab-spawn: "Punto nascita"
+page-tab-spawn: "Spawn"
 page-tab-copies: "Copie"
-page-tab-danger: "Zona pericolo"
+page-tab-danger: "Pericolo"
 page-back-list: "Tutti i mondi"
 page-copy: "Copia comando"
 page-copy-button: "[Copia]"
@@ -1158,6 +1158,12 @@ create-biomes: "Fornitore di biomi (facoltativo, Plugin[:id])"
 send-failed: "Impossibile teletrasportare {player} in {world}."
 unload-confirm: "In {world} ci sono {players} giocatori. Conferma con /{label} unload {world} confirm."
 panel-hub: "Centro"
+panel-spawn-here: "Spawn qui"
+panel-manage: "Gestisci"
+panel-group: "Gruppo"
+panel-chunks-short: "Chunk"
+panel-height: "Altezza"
+panel-exact-fee: "Costo esatto"
 usage-unload: "<gray>/{label} unload MONDO [confirm]"
 clone-height: "Non puoi clonare mondi con altezza personalizzata."
 height-companions: "Crea separatamente le dimensioni associate dopo il riavvio."
