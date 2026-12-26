@@ -54,7 +54,7 @@ class WorldsSwitchesTest {
     }
 
     @Test void givenEverySwitch_whenDescribed_thenAllSevenLanguagesHaveTheLine() {
-        for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn")) {
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
             YamlConfiguration lang = YamlConfiguration.loadConfiguration(new File("src/main/resources/lang/" + code + ".yml"));
             for (List<String> group : List.of(Features.SWITCHES, Features.TOP_LEVEL, Features.DECLARED))
                 for (String key : group) assertFalse(lang.getString(Features.descriptionKey(key), "").isBlank(), code + " " + key);
@@ -129,6 +129,8 @@ class WorldsSwitchesTest {
         var core = mock(Vystorm.vystorm_core.API.class);
         var commands = mock(Vystorm.vystorm_core._uiMethods.commands.CommandInterface.class);
         when(core.command()).thenReturn(commands);
+        var data = mock(Vystorm.vystorm_core._coreMethods.dataStorage.DataStorageInterface.class, CALLS_REAL_METHODS);
+        when(core.data()).thenReturn(data);
         WorldRegistry registry = mock(WorldRegistry.class);
         when(registry.load()).thenReturn(true);
         for (var entry : java.util.Map.of("core", (Object) core, "registry", registry).entrySet()) {

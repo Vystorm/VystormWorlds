@@ -20,6 +20,13 @@ import org.bukkit.configuration.file.YamlConfiguration;
  * Saved group states as {@code <dir>/<uuid>/<group>.yml}. Writes are atomic (temp file, fsync, rename through Core's
  * AtomicFiles), so a crash leaves either the old or the new file. Unreadable files are moved aside as
  * {@code .broken-<millis>} and never deleted; files from a newer plugin version are left alone and refused.
+ *
+ * <p>With a writer (the plugin's own store, 1.29.1) the file work runs there, one write after the other: snapshot
+ * rotation, fsync and rename never block the server thread. Until a write is done its state is kept in memory and
+ * {@link #load} returns it, so a swap back right away still gets the newest state (the player's lock in
+ * {@link GroupSwitcher} keeps two swaps of one player apart). If a write fails, its state stays in memory and every
+ * later save first writes the kept states on the calling thread: while the disk fails, swaps are refused
+ * ({@code FAILED_SAVE}) instead of losing a state. Without a writer everything is written on the calling thread.</p>
  */
 final class StateStore {
     static final int FORMAT = 1;
@@ -41,8 +48,28 @@ final class StateStore {
 
     private final Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files;
 
-    /** @param files Core's file part, {@code api.data().files()} */
-    StateStore(Path dir, Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files) { this.dir = dir; this.files = files; }
+    /** Null: written on the calling thread. */
+    private final java.util.concurrent.Executor writer;
+    private final java.util.function.Consumer<String> failures;
+    /** Contents waiting for (or kept after a failed) write, by file; read by {@link #load} before the disk. */
+    private final Map<Path, String> pending = new java.util.concurrent.ConcurrentHashMap<>();
+    /** A queued write failed: later saves write the kept states first, on the calling thread. */
+    private volatile boolean failing;
+
+    /** Writes on the calling thread. @param files Core's file part, {@code api.data().files()} */
+    StateStore(Path dir, Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files) { this(dir, files, null, message -> {}); }
+
+    /**
+     * Writes on {@code writer} (one thread: writes stay in order); {@code failures} gets a line for every failed write.
+     * Call {@link #close} when the plugin stops.
+     */
+    StateStore(Path dir, Vystorm.vystorm_core._coreMethods.dataStorage.AtomicFilesInterface files, java.util.concurrent.Executor writer,
+               java.util.function.Consumer<String> failures) {
+        this.dir = dir;
+        this.files = files;
+        this.writer = writer;
+        this.failures = failures;
+    }
 
     Path file(UUID player, String group) { return dir.resolve(player.toString()).resolve(group + ".yml"); }
 
@@ -54,8 +81,71 @@ final class StateStore {
             if (previous.state() != null) state = state.retainInactive(previous.state());
         }
         Path target = file(player, state.group());
-        snapshot(player, state.group(), target);
-        files.write(target, serialize(state).getBytes(StandardCharsets.UTF_8));
+        String content = serialize(state);
+        if (writer == null) { writeNow(player, state.group(), target, content); return; }
+        if (failing) {
+            drain();
+            writeKept();
+            writeNow(player, state.group(), target, content);
+            failing = false;
+            return;
+        }
+        pending.put(target, content);
+        String group = state.group();
+        writer.execute(() -> writeQueued(player, group, target, content));
+    }
+
+    private void writeNow(UUID player, String group, Path target, String content) throws IOException {
+        snapshot(player, group, target);
+        files.write(target, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** On the writer: the file work, then the memory copy is dropped unless a newer one is waiting. */
+    private void writeQueued(UUID player, String group, Path target, String content) {
+        try {
+            writeNow(player, group, target, content);
+            pending.remove(target, content);
+        } catch (IOException | RuntimeException failure) {
+            failing = true;
+            failures.accept("Could not save " + dir.relativize(target) + " (kept in memory, written again with the next save or at shutdown): " + failure);
+        }
+    }
+
+    /** Writes the states kept after failed writes, on the calling thread; throws at the first one that still fails. */
+    private void writeKept() throws IOException {
+        for (var entry : List.copyOf(pending.entrySet())) {
+            Path path = entry.getKey();
+            String group = path.getFileName().toString().replaceFirst("\\.yml$", "");
+            UUID player = UUID.fromString(path.getParent().getFileName().toString());
+            writeNow(player, group, path, entry.getValue());
+            pending.remove(path, entry.getValue());
+        }
+    }
+
+    /** Waits until every queued write ran (used when writes failed, at shutdown and in tests). */
+    void drain() {
+        if (writer == null) return;
+        try { java.util.concurrent.CompletableFuture.runAsync(() -> {}, writer).get(60, java.util.concurrent.TimeUnit.SECONDS); }
+        catch (java.util.concurrent.RejectedExecutionException closed) { /* nothing more can be queued */ }
+        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+        catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException stuck) {
+            failures.accept("Group state writes did not finish: " + stuck);
+        }
+    }
+
+    /** Plugin stop: finishes the queued writes, then writes what is still kept in memory. */
+    synchronized void close() {
+        if (writer instanceof java.util.concurrent.ExecutorService service) {
+            service.shutdown();
+            try {
+                if (!service.awaitTermination(60, java.util.concurrent.TimeUnit.SECONDS))
+                    failures.accept("Group state writes did not finish within 60 seconds");
+            } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+        } else drain();
+        try { writeKept(); }
+        catch (IOException | RuntimeException failure) {
+            failures.accept("Could not save group states at shutdown, " + pending.size() + " player state(s) are lost: " + failure);
+        }
     }
 
     /** Keeps the file about to be replaced as a snapshot (best effort: a failure never stops the save). */
@@ -111,11 +201,13 @@ final class StateStore {
 
     synchronized Loaded load(UUID player, String group) {
         Path path = file(player, group);
-        if (!Files.isRegularFile(path)) return new Loaded(null, false, null);
+        String waiting = pending.get(path);
+        if (waiting == null && !Files.isRegularFile(path)) return new Loaded(null, false, null);
         YamlConfiguration yaml = new YamlConfiguration();
         try {
-            yaml.loadFromString(Files.readString(path, StandardCharsets.UTF_8));
+            yaml.loadFromString(waiting != null ? waiting : Files.readString(path, StandardCharsets.UTF_8));
         } catch (IOException | InvalidConfigurationException broken) {
+            if (waiting != null) throw new IllegalStateException("Unreadable state in memory for " + path, broken);
             return unreadable(path);
         }
         int format = yaml.getInt("format", 0);
@@ -130,10 +222,12 @@ final class StateStore {
     /** Groups with a saved state for this player. */
     List<String> groups(UUID player) {
         Path folder = dir.resolve(player.toString());
-        if (!Files.isDirectory(folder)) return List.of();
-        try (Stream<Path> files = Files.list(folder)) {
-            return files.filter(Files::isRegularFile).map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".yml")).map(n -> n.substring(0, n.length() - 4)).sorted().toList();
-        } catch (IOException failure) { return List.of(); }
+        java.util.TreeSet<String> names = new java.util.TreeSet<>();
+        for (Path waiting : pending.keySet()) if (waiting.getParent().equals(folder)) names.add(waiting.getFileName().toString().replaceFirst("\\.yml$", ""));
+        if (Files.isDirectory(folder)) try (Stream<Path> files = Files.list(folder)) {
+            files.filter(Files::isRegularFile).map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".yml")).map(n -> n.substring(0, n.length() - 4)).forEach(names::add);
+        } catch (IOException failure) { return List.copyOf(names); }
+        return List.copyOf(names);
     }
 
     /** A broken file is set aside; if that fails the swap is refused, so the fresh state is never saved over it. */

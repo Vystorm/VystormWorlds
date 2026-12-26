@@ -22,8 +22,8 @@ public final class WorldsPlugin extends JavaPlugin {
     }
 
     @Override public void onEnable() {
-        if (!CoreApi.atLeast("0.84.0")) {
-            getLogger().severe("Vystorm Worlds requires Vystorm Core 0.84.0 or newer.");
+        if (!CoreApi.atLeast("0.91.0")) {
+            getLogger().severe("Vystorm Worlds requires Vystorm Core 0.91.0 or newer.");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }

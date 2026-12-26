@@ -502,7 +502,7 @@ class MultiverseImportTest {
         TreeSet<String> keys = new TreeSet<>();
         while (m.find()) keys.add(m.group(1));
         assertTrue(keys.size() >= 15, keys.toString());
-        for (String lang : new String[] {"en", "de", "fr", "it", "pt_br", "ru", "zh_cn"}) {
+        for (String lang : new String[] {"en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn"}) {
             YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new File("src/main/resources/lang/" + lang + ".yml"));
             for (String key : keys) assertTrue(yaml.isString(key), lang + " " + key);
             for (String state : new String[] {"new", "update", "missing"}) assertTrue(yaml.isString("mv-world-" + state), lang + " mv-world-" + state);

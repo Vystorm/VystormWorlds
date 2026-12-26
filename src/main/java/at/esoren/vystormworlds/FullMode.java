@@ -81,7 +81,14 @@ final class FullMode implements Listener {
         idle = new IdleWorlds(this);
         ends = new EndWorlds(this);
         gate = new TeleportGate(this);
-        switcher = new GroupSwitcher(new StateStore(owner.getDataFolder().toPath().resolve("groups"), core.data().files()));
+        // group files are written on their own thread, in order; the swap itself never waits for the disk
+        var groupWriter = java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+            Thread thread = new Thread(task, "VystormWorlds-GroupStates");
+            thread.setDaemon(true);
+            return thread;
+        });
+        switcher = new GroupSwitcher(new StateStore(owner.getDataFolder().toPath().resolve("groups"), core.data().files(), groupWriter,
+                message -> owner.getLogger().severe(message)));
         switcher.store().keep(owner.getConfig().getInt("groups.snapshots", 5));
         pending = new PendingStates(owner.getDataFolder().toPath().resolve("groups"), owner.getDataFolder().toPath().resolve("pending-profiles"));
         rules = new PlayerRules(this);
@@ -273,6 +280,7 @@ final class FullMode implements Listener {
             catch (IOException failure) { owner.getLogger().warning("Could not save explored.yml: " + failure.getMessage()); }
         }
         if (!folia) for (World world : owner.getServer().getWorlds()) world.removePluginChunkTickets(owner);
+        if (switcher != null) switcher.store().close();
     }
 
     private void registerCore() {
@@ -468,7 +476,7 @@ final class FullMode implements Listener {
      * once; false is returned and owner.getConfig() keeps what it had (the last good settings, at start the jar defaults).
      */
     boolean readConfig() {
-        configProblem = YamlCheck.problem(new java.io.File(owner.getDataFolder(), "config.yml"));
+        configProblem = core.data().yaml().problem(new java.io.File(owner.getDataFolder(), "config.yml"));
         if (configProblem != null) {
             owner.getLogger().severe("config.yml has a YAML error at " + configProblem + ". The file was left unchanged and the settings read before stay in use; fix it and run /worlds reload.");
             return false;

@@ -114,7 +114,7 @@ class WorldPanelMenusTest {
     }
 
     @Test void givenEveryLanguage_whenRead_thenTheNeedsMessageNamesTheSwitch() {
-        for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn"))
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn"))
             assertTrue(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(new java.io.File("src/main/resources/lang/" + code + ".yml"))
                     .getString(Features.NEEDS, "").matches(".*\\{name}.*\\{switch}.*"), code);
     }

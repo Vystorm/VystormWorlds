@@ -20,7 +20,7 @@ class WorldsPanelTest {
 
     static Lang lang() throws Exception {
         Map<String, String> files = new HashMap<>();
-        for (String code : List.of("de", "en", "fr", "it", "pt_br", "ru", "zh_cn")) {
+        for (String code : List.of("de", "en", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
             try (var in = WorldsPanelTest.class.getResourceAsStream("/lang/" + code + ".yml")) {
                 files.put(code, new String(in.readAllBytes(), StandardCharsets.UTF_8));
             }
@@ -111,7 +111,7 @@ class WorldsPanelTest {
         assertTrue(admin.indexOf("\"create\"") < admin.indexOf("\"groups\"") && admin.indexOf("\"config\"") < admin.indexOf("\"list\"")
                 && admin.indexOf("\"list\"") < admin.indexOf("\"reload\""), "admin footer by use");
         assertTrue(admin.contains("Chunks") && !admin.contains("Loaded chunks"));
-        for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn"))
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn"))
             for (String key : List.of("panel-spawn-here", "panel-manage", "panel-group", "panel-chunks-short", "panel-height", "panel-exact-fee", "page-tab-danger")) {
                 String label = lang().plain(code, key);
                 assertTrue(!label.equals(key) && label.length() <= 13, code + " " + key + " " + label);
@@ -166,7 +166,7 @@ class WorldsPanelTest {
 
     @Test void givenEachLanguage_whenNewMenuPartsRender_thenNoKeyIsShownAndLabelsFit() throws Exception {
         Lang lang = lang();
-        for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn")) {
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
             var selector = PanelTesting.render(WorldsPanel.overview(context(code), personal("spawn", "visit"), actions));
             var leaving = PanelTesting.render(WorldsPanel.overview(context(code), personal("last", "leave"), actions));
             var visits = PanelTesting.render(WorldsPanel.visits(context(code), TRIPS, false, actions));
@@ -186,7 +186,7 @@ class WorldsPanelTest {
 
     @Test void givenAllSevenLanguages_whenPanelsRender_thenLabelsAndOptionsAreTranslated() throws Exception {
         Lang lang = lang();
-        for (String code : List.of("en", "de", "fr", "it", "pt_br", "ru", "zh_cn")) {
+        for (String code : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
             PanelContext ctx = context(code);
             PanelTesting.render(WorldsPanel.overview(ctx, overview(false, false, false, List.of(row("farm", true, false)), null), actions));
         }

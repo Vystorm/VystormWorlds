@@ -168,7 +168,8 @@ class SharedEventStagesTest {
         when(money.available()).thenReturn(true);
         when(money.has(player, 10)).thenReturn(true);
         when(player.teleport(spot, TeleportCause.PLUGIN)).thenAnswer(call -> {
-            rules.entered(into);
+            rules.checkEntry(into);
+            if (!into.isCancelled()) rules.entered(into);
             return !into.isCancelled();
         });
         assertFalse(rules.quotedTeleport(player, spot, 5, retry));
@@ -177,10 +178,27 @@ class SharedEventStagesTest {
     }
 
     @Test
-    void thePriceIsStillTakenByABukkitListenerAtMonitor() throws Exception {
-        EventHandler entered = PlayerRules.class.getMethod("entered", PlayerTeleportEvent.class).getAnnotation(EventHandler.class);
-        assertEquals(EventPriority.MONITOR, entered.priority());
-        assertTrue(entered.ignoreCancelled());
+    void givenPaidWorld_whenTheQuotedPriceChanged_thenTheTeleportIsRefusedAtProtectBeforeAnyLaterHandler() {
+        var into = intoArena();
+        var spot = into.getTo();
+        when(plugin.tasks()).thenReturn(mock(Vystorm.vystorm_core.schedule.TaskGroup.class));
+        settings.price = 10;
+        when(money.available()).thenReturn(true);
+        when(money.has(player, 10)).thenReturn(true);
+        EventStageTesting stages = rulesAndAnotherPlugin();
+        when(player.teleport(spot, TeleportCause.PLUGIN)).thenAnswer(call -> !stages.fire(into).isCancelled());
+        assertFalse(rules.quotedTeleport(player, spot, 5, () -> {}));
+        assertTrue(into.isCancelled());
+        assertEquals(List.of(), calls, "no later stage sees a teleport that will not happen");
+    }
+
+    @Test
+    void theEntryIsRecordedAtObserveAndNoHandlerCancelsAtMonitor() throws Exception {
+        EventStageTesting stages = EventStageTesting.detached();
+        rules.handleSharedEvents(stages.stages());
+        var handlers = stages.handlers(PlayerTeleportEvent.class);
+        assertEquals(List.of(EventStage.PROTECT, EventStage.OBSERVE), handlers.stream().map(h -> h.stage()).toList());
+        assertEquals(null, PlayerRules.class.getMethod("entered", PlayerTeleportEvent.class).getAnnotation(EventHandler.class));
         assertEquals(null, PlayerRules.class.getMethod("checkEntry", PlayerTeleportEvent.class).getAnnotation(EventHandler.class));
     }
 

@@ -242,11 +242,13 @@ final class PlayerRules implements Listener {
 
     /**
      * Refusing the way into a world goes through Core's stages: PROTECT, so no other Vystorm plugin acts on a
-     * teleport that is not allowed. It does not see a cancelled teleport. {@link #entered} stays a Bukkit listener at
-     * MONITOR: it validates the quoted price before travel. The changed-world handler collects it after the inventory swap.
+     * teleport that is not allowed (no entry right, portal fee not yet confirmed, quoted price changed). It does not
+     * see a cancelled teleport. {@link #entered} notes the fee and the origin of a teleport that really happens:
+     * OBSERVE, it never cancels. The changed-world handler collects the fee after the inventory swap.
      */
     void handleSharedEvents(Vystorm.vystorm_core._coreMethods.eventRegulator.EventStages stages) {
         stages.handle(plugin.owner(), PlayerTeleportEvent.class, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.PROTECT, this::checkEntry);
+        stages.handle(plugin.owner(), PlayerTeleportEvent.class, Vystorm.vystorm_core._coreMethods.eventRegulator.EventStage.OBSERVE, this::entered);
     }
 
     /** Stage PROTECT, registered in {@link #handleSharedEvents}. */
@@ -256,9 +258,22 @@ final class PlayerRules implements Listener {
         WorldSettings settings = plugin.settings(to.getWorld());
         if (settings == null || coreWorld(to.getWorld()) || to.getWorld().equals(returning.get(event.getPlayer().getUniqueId()))) return;
         Access.Result result = access(event.getPlayer(), settings, to.getWorld());
-        if (result == Access.Result.OK || result == Access.Result.PAY) return;
+        if (result == Access.Result.OK || result == Access.Result.PAY) { checkFee(event, settings); return; }
         event.setCancelled(true);
         explain(event.getPlayer(), settings, result);
+    }
+
+    /** Part of PROTECT: a paid entry waits for the portal fee confirmation, and a quoted price must still be the same. */
+    private void checkFee(PlayerTeleportEvent event, WorldSettings settings) {
+        Player player = event.getPlayer();
+        World to = event.getTo().getWorld();
+        if (!Access.charges(settings, viewer(player, settings))) return;
+        if (!portalApproved(event, settings)) { event.setCancelled(true); return; }
+        Quote quote = activeQuote;
+        if (quote != null && quote.player().equals(player) && (!quote.world().equals(to) || quote.price() != settings.price)) {
+            event.setCancelled(true);
+            if (quote.world().equals(to)) plugin.tasks().now(quote.retry());
+        }
     }
 
     private record Quote(Player player, World world, double price, Runnable retry) {}
@@ -307,7 +322,7 @@ final class PlayerRules implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    /** Stage OBSERVE, registered in {@link #handleSharedEvents}: notes the fee to collect on arrival and where the player came from. */
     public void entered(PlayerTeleportEvent event) {
         Location to = event.getTo();
         Player player = event.getPlayer();
@@ -315,13 +330,6 @@ final class PlayerRules implements Listener {
         WorldSettings settings = plugin.settings(to.getWorld());
         charges.remove(player.getUniqueId());
         if (!to.getWorld().equals(returning.get(player.getUniqueId())) && settings != null && !coreWorld(to.getWorld()) && Access.charges(settings, viewer(player, settings))) {
-            if (!portalApproved(event, settings)) { event.setCancelled(true); return; }
-            Quote quote = activeQuote;
-            if (quote != null && quote.player().equals(player) && (!quote.world().equals(to.getWorld()) || quote.price() != settings.price)) {
-                event.setCancelled(true);
-                if (quote.world().equals(to.getWorld())) plugin.tasks().now(quote.retry());
-                return;
-            }
             charges.put(player.getUniqueId(), new Charge(event, event.getFrom().getWorld(), to.getWorld(), settings.price, "once".equals(settings.priceMode)));
         }
         if (!coreWorld(event.getFrom().getWorld()) && !inVisit(player)) plugin.teleports().remember(player, event.getFrom());

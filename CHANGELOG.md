@@ -1,3 +1,13 @@
+## 1.30.0 — 2026-12-26
+
+- Needs Vystorm Core 0.91.0 or newer.
+- YAML error handling now comes from Vystorm Core: a config.yml with a typo is still left as it is and reported with line and column, the same as before.
+
+## 1.29.1 — 2026-12-26
+
+- Paid world entry: a teleport the plugin refuses (portal fee not confirmed yet, or the price changed while the destination was prepared) is now refused before other Vystorm plugins act on it. Before, other plugins saw it as allowed and it was cancelled only at the very end.
+- Switching between worlds with separate inventories no longer makes the server wait for the disk. The inventory file of the group you leave and its backup copies are written in the background, one after the other. Going straight back still gives you the newest inventory. If the disk fails, the inventory is kept in memory and later switches are refused until it is saved again, so nothing is lost. All pending files are written when the server stops.
+
 ## 1.29.0 — 2026-12-20
 
 - Simpler world menus. `/worlds`: the line under the title is gone, "Spawn here" (the spawn of the world you are in) and the visit button come first, the page arrows only show when there is more than one page, and "World management" is now a short "Manage" button. The world details use short names ("Group", "Chunks") so nothing is cut, and the player count is left out where the capacity bar already shows it.
