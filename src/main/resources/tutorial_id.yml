@@ -1,0 +1,9 @@
+title: 'Dunia'
+pages:
+  - title: 'Berpindah antar dunia'
+    text: |
+      /worlds membuka pemilih dunia. Pilih sebuah dunia untuk pergi ke sana dengan aman; /worlds spawn membawamu ke spawn duniamu.
+  - title: 'Favorit dan kedatangan'
+    text: |
+      Tandai dunia yang sering kamu kunjungi, lalu pilih apakah kamu tiba di spawn atau di posisi terakhirmu.
+      Ketik /worlds help untuk melihat semua perintah.

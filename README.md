@@ -86,7 +86,7 @@ Existing inventory snapshots from newer Minecraft versions must be restored on a
 - Audit log (`audit.enabled`): one line per admin action from the menu or `/worlds` in `plugins/VystormWorlds/log/<year-month>.log` (time, who, world, exact command); the world page shows the newest line.
 - `/worlds list`: clickable chat list with [Go] [Edit] [Info] [Load]/[Unload] buttons and a TPS/MSPT hint; `/worlds info` shows chunks, entities, block entities and all properties, and how many backups of the world are kept and how much space they take.
 - All properties also as a native settings dialog (`/worlds settings <world>`), the plugin config in `/vadmin config VystormWorlds`, and a module in the `/vadmin` dashboard.
-- Texts in seven languages (English, German, French, Italian, Brazilian Portuguese, Russian and Simplified Chinese) through the Vystorm Core language system (each player sees their language).
+- Texts in 16 languages (English, German, French, Spanish, Italian, Brazilian Portuguese, Russian, Simplified Chinese, Dutch, Polish, Indonesian, Japanese, Korean, Turkish, Vietnamese and Greek) through the Vystorm Core language system (each player sees their language).
 
 ## Generator zones (1.24.0)
 

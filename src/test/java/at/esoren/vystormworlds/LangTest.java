@@ -93,7 +93,7 @@ class LangTest {
         assertTrue(missing.isEmpty(), "missing lang keys: " + missing);
     }
 
-    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn");
+    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el");
     private static final List<String> SUBS = List.of("menu", "tp", "spawn", "arrival", "favorite", "favorites", "admin", "list", "info", "groups",
             "create", "import", "load", "unload", "delete", "regen", "clone", "set", "edit", "settings", "setspawn", "link", "generators", "generator", "height", "pregen", "zones",
             "reload", "template", "visit", "leave", "help", "move", "instance", "reset");

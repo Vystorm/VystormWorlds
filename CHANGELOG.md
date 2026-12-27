@@ -1,3 +1,7 @@
+## 1.31.0 — 2026-12-27
+
+- New languages: Dutch, Polish, Indonesian, Japanese, Korean, Turkish, Vietnamese and Greek. All texts are translated, 16 languages in total. Players get the language of their Minecraft client automatically or pick one with `/language`. Vystorm Core 0.92.0 has the same languages for its own menus and the language selection.
+
 ## 1.30.0 — 2026-12-26
 
 - Needs Vystorm Core 0.91.0 or newer.

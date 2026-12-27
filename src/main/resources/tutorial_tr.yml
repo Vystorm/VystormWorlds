@@ -1,0 +1,9 @@
+title: 'Dünyalar'
+pages:
+  - title: 'Dünyalar arasında yolculuk'
+    text: |
+      /worlds dünya seçiciyi açar. Güvenle gitmek için bir dünya seç; /worlds spawn seni dünyanın doğma noktasına götürür.
+  - title: 'Favoriler ve varış'
+    text: |
+      Sık gittiğin dünyaları yer imlerine ekle ve doğma noktasına mı yoksa son konumuna mı varacağını seç.
+      Tüm komutları görmek için /worlds help yaz.

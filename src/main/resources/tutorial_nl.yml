@@ -1,0 +1,9 @@
+title: 'Werelden'
+pages:
+  - title: 'Reizen tussen werelden'
+    text: |
+      /worlds opent de wereldkeuze. Kies een wereld om er veilig heen te reizen; /worlds spawn brengt je naar de spawn van je wereld.
+  - title: 'Favorieten en aankomst'
+    text: |
+      Zet werelden die je vaak bezoekt in je favorieten en kies of je bij de spawn of op je laatste positie aankomt.
+      Typ /worlds help om alle commando's te zien.

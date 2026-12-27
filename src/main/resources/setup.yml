@@ -8,7 +8,15 @@
     "it": "Alcune scelte rapide per Vystorm Worlds. Il resto resta predefinito.",
     "pt_br": "Algumas escolhas rápidas para Vystorm Worlds. O resto fica no padrão.",
     "ru": "Несколько быстрых решений для Vystorm Worlds. Остальное останется по умолчанию.",
-    "zh_cn": "Vystorm Worlds 的几个快速选项，其余保持默认。"
+    "zh_cn": "Vystorm Worlds 的几个快速选项，其余保持默认。",
+    "nl": "Een paar snelle keuzes voor Vystorm Worlds. Al het andere blijft op de standaardwaarden.",
+    "pl": "Kilka szybkich wyborów dla Vystorm Worlds. Wszystko inne zostaje przy ustawieniach domyślnych.",
+    "id": "Beberapa pilihan cepat untuk Vystorm Worlds. Semua yang lain tetap pada nilai bawaan.",
+    "ja": "Vystorm Worlds のいくつかの簡単な選択です。それ以外は既定のままです。",
+    "ko": "Vystorm Worlds의 몇 가지 간단한 선택입니다. 나머지는 모두 기본값으로 유지됩니다.",
+    "tr": "Vystorm Worlds için birkaç hızlı seçim. Geri kalan her şey varsayılanlarında kalır.",
+    "vi": "Một vài lựa chọn nhanh cho Vystorm Worlds. Mọi thứ khác giữ nguyên mặc định.",
+    "el": "Μερικές γρήγορες επιλογές για το Vystorm Worlds. Όλα τα υπόλοιπα μένουν στις προεπιλογές τους."
   },
   "gameplay": {
     "groups": [
@@ -22,7 +30,15 @@
           "it": "Rinascita e viaggio",
           "pt_br": "Renascimento e viagem",
           "ru": "Возрождение и перемещение",
-          "zh_cn": "重生与传送"
+          "zh_cn": "重生与传送",
+          "nl": "Respawn en reizen",
+          "pl": "Odradzanie i podróże",
+          "id": "Respawn dan perjalanan",
+          "ja": "リスポーンと移動",
+          "ko": "리스폰과 이동",
+          "tr": "Yeniden doğma ve yolculuk",
+          "vi": "Hồi sinh và du hành",
+          "el": "Αναγέννηση και ταξίδι"
         },
         "description": {
           "en": "Players without a bed respawn in the world they died in, the selector returns them to where they left a world, and teleports search a safe spot. Off: vanilla respawn in the main world and exact teleports.",
@@ -32,7 +48,15 @@
           "it": "I giocatori senza letto rinascono nel mondo in cui sono morti, il selettore li riporta dove hanno lasciato un mondo e i teletrasporti cercano un punto sicuro. Disattivo: rinascita vanilla nel mondo principale e teletrasporti esatti.",
           "pt_br": "Jogadores sem cama renascem no mundo em que morreram, o seletor os leva de volta para onde saíram de um mundo e os teleportes procuram um lugar seguro. Desligado: renascimento vanilla no mundo principal e teleportes exatos.",
           "ru": "Игроки без кровати возрождаются в мире, где погибли, выбор миров возвращает их туда, где они покинули мир, а телепорты ищут безопасное место. Выкл.: ванильное возрождение в главном мире и точные телепорты.",
-          "zh_cn": "没有床的玩家会在死亡所在的世界重生，世界选择器会把他们送回离开世界时的位置，传送会寻找安全地点。关闭：按原版在主世界重生，传送到精确位置。"
+          "zh_cn": "没有床的玩家会在死亡所在的世界重生，世界选择器会把他们送回离开世界时的位置，传送会寻找安全地点。关闭：按原版在主世界重生，传送到精确位置。",
+          "nl": "Spelers zonder bed respawnen in de wereld waarin ze zijn gestorven, de wereldkeuze brengt ze terug naar waar ze een wereld verlieten en teleports zoeken een veilige plek. Uit: vanilla-respawn in de hoofdwereld en exacte teleports.",
+          "pl": "Gracze bez łóżka odradzają się w świecie, w którym zginęli, wybór światów zwraca ich tam, gdzie opuścili świat, a teleporty szukają bezpiecznego miejsca. Wył.: odradzanie jak w vanilla w świecie głównym i dokładne teleporty.",
+          "id": "Pemain tanpa tempat tidur respawn di dunia tempat mereka mati, pemilih mengembalikan mereka ke tempat mereka meninggalkan dunia, dan teleportasi mencari tempat aman. Mati: respawn vanilla di dunia utama dan teleportasi persis.",
+          "ja": "ベッドのないプレイヤーは死亡したワールドでリスポーンし、選択画面はワールドを離れた場所へ戻し、テレポートは安全な場所を探します。オフ: メインワールドでバニラどおりにリスポーンし、正確な位置へテレポート。",
+          "ko": "침대가 없는 플레이어는 죽은 월드에서 리스폰하고, 선택 화면은 월드를 떠난 곳으로 되돌려 보내며, 텔레포트는 안전한 장소를 찾습니다. 꺼짐: 메인 월드에서 바닐라 리스폰, 정확한 위치로 텔레포트.",
+          "tr": "Yatağı olmayan oyuncular öldükleri dünyada yeniden doğar, seçici onları bir dünyadan ayrıldıkları yere geri götürür ve ışınlanmalar güvenli bir yer arar. Kapalı: ana dünyada vanilla yeniden doğma ve tam konuma ışınlanma.",
+          "vi": "Người chơi không có giường hồi sinh ở thế giới nơi họ chết, bộ chọn đưa họ về nơi họ rời thế giới, và dịch chuyển tìm chỗ an toàn. Tắt: hồi sinh kiểu vanilla ở thế giới chính và dịch chuyển chính xác.",
+          "el": "Οι παίκτες χωρίς κρεβάτι αναγεννιούνται στον κόσμο όπου πέθαναν, ο επιλογέας τους επιστρέφει εκεί που άφησαν έναν κόσμο και οι τηλεμεταφορές ψάχνουν ασφαλές σημείο. Ανενεργό: αναγέννηση vanilla στον κύριο κόσμο και ακριβείς τηλεμεταφορές."
         },
         "recommended": true,
         "switches": ["respawn.same-world", "teleport.return-to-last-position", "teleport.safe-spot.enabled"]
@@ -47,7 +71,15 @@
           "it": "Inventari separati per gruppo di mondi",
           "pt_br": "Inventários separados por grupo de mundos",
           "ru": "Раздельные инвентари по группам миров",
-          "zh_cn": "按世界组分开背包"
+          "zh_cn": "按世界组分开背包",
+          "nl": "Aparte inventarissen per wereldgroep",
+          "pl": "Osobne ekwipunki dla każdej grupy światów",
+          "id": "Inventaris terpisah per grup dunia",
+          "ja": "ワールドグループごとに分離したインベントリ",
+          "ko": "월드 그룹별 분리된 인벤토리",
+          "tr": "Dünya grubu başına ayrı envanterler",
+          "vi": "Hành trang riêng cho từng nhóm thế giới",
+          "el": "Ξεχωριστά αποθέματα ανά ομάδα κόσμων"
         },
         "description": {
           "en": "Each world group keeps its own inventory, ender chest, experience, health, hunger and effects. Off: everything is shared between all worlds (vanilla).",
@@ -57,7 +89,15 @@
           "it": "Ogni gruppo di mondi ha inventario, baule dell’End, esperienza, salute, fame ed effetti propri. Disattivo: tutto è condiviso tra i mondi (vanilla).",
           "pt_br": "Cada grupo de mundos tem inventário, baú do End, experiência, vida, fome e efeitos próprios. Desligado: tudo é compartilhado entre os mundos (vanilla).",
           "ru": "У каждой группы миров свой инвентарь, сундук Края, опыт, здоровье, голод и эффекты. Выкл.: всё общее для всех миров (ваниль).",
-          "zh_cn": "每个世界组都有独立的背包、末影箱、经验、生命、饥饿和效果。关闭：所有世界共享（原版）。"
+          "zh_cn": "每个世界组都有独立的背包、末影箱、经验、生命、饥饿和效果。关闭：所有世界共享（原版）。",
+          "nl": "Elke wereldgroep heeft een eigen inventaris, enderkist, ervaring, gezondheid, honger en effecten. Uit: alles wordt gedeeld tussen alle werelden (vanilla).",
+          "pl": "Każda grupa światów ma własny ekwipunek, skrzynię Endu, doświadczenie, zdrowie, głód i efekty. Wył.: wszystko jest wspólne dla wszystkich światów (vanilla).",
+          "id": "Setiap grup dunia punya inventaris, peti ender, pengalaman, nyawa, rasa lapar, dan efeknya sendiri. Mati: semuanya dibagi di semua dunia (vanilla).",
+          "ja": "各ワールドグループは、独自のインベントリ、エンダーチェスト、経験値、体力、空腹、効果を持ちます。オフ: すべてのワールドで共有(バニラ)。",
+          "ko": "각 월드 그룹은 자체 인벤토리, 엔더 상자, 경험치, 체력, 배고픔, 효과를 가집니다. 꺼짐: 모든 월드가 모든 것을 공유합니다(바닐라).",
+          "tr": "Her dünya grubunun kendi envanteri, ender sandığı, deneyimi, canı, açlığı ve efektleri vardır. Kapalı: her şey tüm dünyalar arasında paylaşılır (vanilla).",
+          "vi": "Mỗi nhóm thế giới có hành trang, rương Ender, kinh nghiệm, máu, cơn đói và hiệu ứng riêng. Tắt: mọi thứ dùng chung giữa các thế giới (vanilla).",
+          "el": "Κάθε ομάδα κόσμων έχει δικό της απόθεμα, σεντούκι του Εντ, εμπειρία, ζωή, πείνα και εφέ. Ανενεργό: όλα μοιράζονται μεταξύ όλων των κόσμων (vanilla)."
         },
         "recommended": true,
         "switches": ["groups.enabled"]
@@ -72,7 +112,15 @@
           "it": "Regole dei mondi e di accesso",
           "pt_br": "Regras de mundo e de entrada",
           "ru": "Правила миров и входа",
-          "zh_cn": "世界与进入规则"
+          "zh_cn": "世界与进入规则",
+          "nl": "Wereld- en toegangsregels",
+          "pl": "Zasady świata i wejścia",
+          "id": "Aturan dunia dan masuk",
+          "ja": "ワールドと入場のルール",
+          "ko": "월드 및 입장 규칙",
+          "tr": "Dünya ve giriş kuralları",
+          "vi": "Luật thế giới và luật vào",
+          "el": "Κανόνες κόσμου και εισόδου"
         },
         "description": {
           "en": "Per-world game mode, difficulty, PvP, mobs, hunger, flying, time and weather; entry permission, price and player limit; custom build heights for new worlds.",
@@ -82,7 +130,15 @@
           "it": "Per mondo: modalità, difficoltà, PvP, creature, fame, volo, ora e meteo; permesso, prezzo e limite di giocatori per entrare; altezze di costruzione proprie per i nuovi mondi.",
           "pt_br": "Por mundo: modo de jogo, dificuldade, PvP, criaturas, fome, voo, hora e clima; permissão, preço e limite de jogadores para entrar; alturas de construção próprias para mundos novos.",
           "ru": "Для каждого мира режим игры, сложность, PvP, мобы, голод, полёт, время и погода; право входа, цена и лимит игроков; своя высота строительства для новых миров.",
-          "zh_cn": "每个世界的游戏模式、难度、PvP、生物、饥饿、飞行、时间和天气；进入权限、价格和人数上限；新世界的自定义建筑高度。"
+          "zh_cn": "每个世界的游戏模式、难度、PvP、生物、饥饿、飞行、时间和天气；进入权限、价格和人数上限；新世界的自定义建筑高度。",
+          "nl": "Per wereld: spelmodus, moeilijkheid, PvP, mobs, honger, vliegen, tijd en weer; toegangsrecht, prijs en spelerslimiet; eigen bouwhoogtes voor nieuwe werelden.",
+          "pl": "Dla każdego świata: tryb gry, poziom trudności, PvP, moby, głód, latanie, czas i pogoda; uprawnienie do wejścia, cena i limit graczy; własne wysokości budowania dla nowych światów.",
+          "id": "Per dunia: mode permainan, kesulitan, PvP, mob, rasa lapar, terbang, waktu, dan cuaca; izin masuk, harga, dan batas pemain; tinggi bangun khusus untuk dunia baru.",
+          "ja": "ワールドごとのゲームモード、難易度、PvP、モブ、空腹、飛行、時間、天候。入場権限、価格、人数上限。新しいワールドの独自の建築高度。",
+          "ko": "월드별 게임 모드, 난이도, PvP, 몹, 배고픔, 비행, 시간, 날씨. 입장 권한, 가격, 플레이어 제한. 새 월드의 사용자 지정 건축 높이.",
+          "tr": "Dünya başına oyun modu, zorluk, PvP, moblar, açlık, uçuş, zaman ve hava durumu; giriş izni, fiyat ve oyuncu sınırı; yeni dünyalar için özel inşa yükseklikleri.",
+          "vi": "Theo từng thế giới: chế độ chơi, độ khó, PvP, quái, cơn đói, bay, thời gian và thời tiết; quyền vào, giá và giới hạn người chơi; độ cao xây dựng tùy chỉnh cho thế giới mới.",
+          "el": "Ανά κόσμο: λειτουργία παιχνιδιού, δυσκολία, PvP, πλάσματα, πείνα, πτήση, ώρα και καιρός· δικαίωμα εισόδου, τιμή και όριο παικτών· προσαρμοσμένα ύψη κατασκευής για νέους κόσμους."
         },
         "recommended": true,
         "switches": ["world-rules.enabled", "entry-rules.enabled", "build-height.enabled"]
@@ -97,7 +153,15 @@
           "it": "Confini del mondo ed eventi del confine",
           "pt_br": "Bordas do mundo e eventos de borda",
           "ru": "Границы мира и события границы",
-          "zh_cn": "世界边界与边界事件"
+          "zh_cn": "世界边界与边界事件",
+          "nl": "Wereldgrenzen en grensgebeurtenissen",
+          "pl": "Krawędzie światów i zdarzenia krawędzi",
+          "id": "Batas dunia dan event batas",
+          "ja": "ワールドボーダーとボーダーイベント",
+          "ko": "월드 경계와 경계 이벤트",
+          "tr": "Dünya sınırları ve sınır olayları",
+          "vi": "Biên giới thế giới và sự kiện biên giới",
+          "el": "Όρια κόσμων και γεγονότα ορίου"
         },
         "description": {
           "en": "Border size and centre per world, and scheduled events in which the border shrinks and grows back.",
@@ -107,7 +171,15 @@
           "it": "Dimensione e centro del confine per mondo, ed eventi programmati in cui il confine si restringe e torna ad allargarsi.",
           "pt_br": "Tamanho e centro da borda por mundo e eventos agendados em que a borda encolhe e volta a crescer.",
           "ru": "Размер и центр границы для каждого мира и события по расписанию, когда граница сжимается и снова растёт.",
-          "zh_cn": "每个世界的边界大小与中心，以及边界定时缩小再恢复的事件。"
+          "zh_cn": "每个世界的边界大小与中心，以及边界定时缩小再恢复的事件。",
+          "nl": "Grootte en midden van de grens per wereld, en geplande gebeurtenissen waarbij de grens krimpt en weer groeit.",
+          "pl": "Rozmiar i środek krawędzi dla każdego świata oraz zaplanowane zdarzenia, w których krawędź się kurczy i znów rośnie.",
+          "id": "Ukuran dan pusat batas per dunia, serta event terjadwal saat batas menyusut lalu tumbuh kembali.",
+          "ja": "ワールドごとのボーダーのサイズと中心、およびボーダーが縮小して元に戻る定期イベント。",
+          "ko": "월드별 경계 크기와 중심, 그리고 경계가 줄었다가 다시 커지는 예약 이벤트.",
+          "tr": "Dünya başına sınır boyutu ve merkezi ile sınırın daralıp yeniden büyüdüğü planlı olaylar.",
+          "vi": "Kích thước và tâm biên giới theo từng thế giới, và các sự kiện theo lịch khi biên giới thu hẹp rồi mở rộng trở lại.",
+          "el": "Μέγεθος και κέντρο ορίου ανά κόσμο και προγραμματισμένα γεγονότα όπου το όριο συρρικνώνεται και μεγαλώνει ξανά."
         },
         "recommended": true,
         "switches": ["border.enabled", "border-events.enabled"]
@@ -124,7 +196,15 @@
           "it": "Solo regole e confini dei mondi che configuro",
           "pt_br": "Só regras e bordas dos mundos que eu configurar",
           "ru": "Только правила и границы настроенных мной миров",
-          "zh_cn": "仅我所设置世界的规则与边界"
+          "zh_cn": "仅我所设置世界的规则与边界",
+          "nl": "Alleen regels en grenzen van de werelden die ik instel",
+          "pl": "Tylko zasady i krawędzie światów, które sam skonfiguruję",
+          "id": "Hanya aturan dan batas dunia yang saya atur",
+          "ja": "自分で設定したワールドのルールとボーダーのみ",
+          "ko": "내가 설정한 월드의 규칙과 경계만",
+          "tr": "Yalnızca kurduğum dünyaların kuralları ve sınırları",
+          "vi": "Chỉ luật và biên giới của các thế giới tôi thiết lập",
+          "el": "Μόνο κανόνες και όρια των κόσμων που ρυθμίζω"
         },
         "groups": ["rules", "borders"]
       }
@@ -141,7 +221,15 @@
         "it": "Separare gli inventari per gruppo? I nuovi mondi condividono il gruppo predefinito.",
         "pt_br": "Separar inventários por grupo? Novos mundos compartilham o grupo padrão.",
         "ru": "Разделять инвентари по группам? Новые миры используют общую группу по умолчанию.",
-        "zh_cn": "按组分隔物品栏？新世界在重新分组前共用默认组。"
+        "zh_cn": "按组分隔物品栏？新世界在重新分组前共用默认组。",
+        "nl": "Aparte inventarissen per groep? Nieuwe werelden delen de standaardgroep totdat ze een andere krijgen.",
+        "pl": "Osobne ekwipunki dla grup? Nowe światy dzielą grupę domyślną, dopóki nie przypisze się im innej.",
+        "id": "Inventaris terpisah per grup? Dunia baru berbagi grup bawaan sampai diberi grup lain.",
+        "ja": "グループごとにインベントリを分けますか? 新しいワールドは別のグループを割り当てるまで既定のグループを共有します。",
+        "ko": "그룹별로 인벤토리를 분리할까요? 새 월드는 다른 그룹을 지정할 때까지 기본 그룹을 공유합니다.",
+        "tr": "Gruba göre ayrı envanterler? Yeni dünyalar başka bir grup atanana kadar varsayılan grubu paylaşır.",
+        "vi": "Hành trang riêng theo nhóm? Thế giới mới dùng chung nhóm mặc định cho đến khi được gán nhóm khác.",
+        "el": "Ξεχωριστά αποθέματα ανά ομάδα; Οι νέοι κόσμοι μοιράζονται την προεπιλεγμένη ομάδα μέχρι να τους ανατεθεί άλλη."
       },
       "type": "choice",
       "recommended": "on",
@@ -156,7 +244,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:groups.enabled": true,
@@ -173,7 +269,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Mati",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:groups.enabled": false
@@ -189,7 +293,15 @@
             "it": "Gruppo per nuova famiglia",
             "pt_br": "Grupo por nova família",
             "ru": "Группа для каждой новой семьи миров",
-            "zh_cn": "每个新世界系列独立分组"
+            "zh_cn": "每个新世界系列独立分组",
+            "nl": "Eén groep per nieuwe familie",
+            "pl": "Jedna grupa na każdą nową rodzinę",
+            "id": "Satu grup per keluarga baru",
+            "ja": "新しいファミリーごとに1グループ",
+            "ko": "새 계열마다 그룹 하나",
+            "tr": "Yeni aile başına bir grup",
+            "vi": "Một nhóm cho mỗi họ thế giới mới",
+            "el": "Μία ομάδα ανά νέα οικογένεια"
           },
           "set": {
             "config.yml:groups.enabled": true,
@@ -208,7 +320,15 @@
         "it": "Riportare i giocatori all’ultima posizione?",
         "pt_br": "Voltar à última posição no mundo?",
         "ru": "Возвращать на последнюю позицию в мире?",
-        "zh_cn": "返回玩家在世界中的上次位置？"
+        "zh_cn": "返回玩家在世界中的上次位置？",
+        "nl": "Spelers terugzetten op hun laatste positie in een wereld?",
+        "pl": "Czy zwracać graczy na ich ostatnią pozycję w świecie?",
+        "id": "Kembalikan pemain ke posisi terakhir mereka di sebuah dunia?",
+        "ja": "ワールドでの最後の位置にプレイヤーを戻しますか?",
+        "ko": "플레이어를 월드의 마지막 위치로 돌려보낼까요?",
+        "tr": "Oyuncular bir dünyadaki son konumlarına döndürülsün mü?",
+        "vi": "Đưa người chơi về vị trí cuối của họ trong một thế giới?",
+        "el": "Να επιστρέφονται οι παίκτες στην τελευταία τους θέση σε έναν κόσμο;"
       },
       "type": "choice",
       "recommended": "on",
@@ -223,7 +343,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:teleport.return-to-last-position": true
@@ -239,7 +367,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Mati",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:teleport.return-to-last-position": false
@@ -257,7 +393,15 @@
         "it": "Rinascere nel mondo della morte?",
         "pt_br": "Renascer no mundo onde morreu?",
         "ru": "Возрождать в мире смерти?",
-        "zh_cn": "在死亡的世界重生？"
+        "zh_cn": "在死亡的世界重生？",
+        "nl": "Spelers laten respawnen in de wereld waarin ze zijn gestorven?",
+        "pl": "Czy odradzać graczy w świecie, w którym zginęli?",
+        "id": "Respawn pemain di dunia tempat mereka mati?",
+        "ja": "プレイヤーを死亡したワールドでリスポーンさせますか?",
+        "ko": "플레이어를 죽은 월드에서 리스폰시킬까요?",
+        "tr": "Oyuncular öldükleri dünyada yeniden doğsun mu?",
+        "vi": "Hồi sinh người chơi ở thế giới nơi họ chết?",
+        "el": "Να αναγεννιούνται οι παίκτες στον κόσμο όπου πέθαναν;"
       },
       "type": "choice",
       "recommended": "on",
@@ -272,7 +416,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:respawn.same-world": true
@@ -288,7 +440,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Mati",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:respawn.same-world": false
@@ -306,7 +466,15 @@
         "it": "Conservare una copia prima di eliminazioni, rigenerazioni manuali e ripristini programmati?",
         "pt_br": "Guardar backup antes de exclusões, regenerações manuais e redefinições agendadas?",
         "ru": "Сохранять копию перед удалением, ручной регенерацией и плановым сбросом?",
-        "zh_cn": "是否在删除、手动重新生成和定时重置前保留备份？"
+        "zh_cn": "是否在删除、手动重新生成和定时重置前保留备份？",
+        "nl": "Een back-up bewaren vóór verwijderen, handmatig opnieuw genereren en geplande resets?",
+        "pl": "Czy zachować kopię zapasową przed usunięciem, ręcznym wygenerowaniem na nowo i zaplanowanymi resetami?",
+        "id": "Simpan cadangan sebelum penghapusan, pembuatan ulang manual, dan reset terjadwal?",
+        "ja": "削除、手動の再生成、定期リセットの前にバックアップを保持しますか?",
+        "ko": "삭제, 수동 재생성, 예약 초기화 전에 백업을 유지할까요?",
+        "tr": "Silmeden, elle yeniden üretmeden ve planlı sıfırlamalardan önce yedek saklansın mı?",
+        "vi": "Giữ bản sao lưu trước khi xóa, tạo lại thủ công và đặt lại theo lịch?",
+        "el": "Να κρατιέται αντίγραφο ασφαλείας πριν από τη διαγραφή, την χειροκίνητη αναδημιουργία και τις προγραμματισμένες επαναφορές;"
       },
       "type": "choice",
       "recommended": "on",
@@ -321,7 +489,15 @@
             "it": "Attivo",
             "pt_br": "Ligado",
             "ru": "Вкл.",
-            "zh_cn": "开启"
+            "zh_cn": "开启",
+            "nl": "Aan",
+            "pl": "Wł.",
+            "id": "Aktif",
+            "ja": "オン",
+            "ko": "켜짐",
+            "tr": "Açık",
+            "vi": "Bật",
+            "el": "Ενεργό"
           },
           "set": {
             "config.yml:delete.backup": true
@@ -337,7 +513,15 @@
             "it": "Disattivo",
             "pt_br": "Desligado",
             "ru": "Выкл.",
-            "zh_cn": "关闭"
+            "zh_cn": "关闭",
+            "nl": "Uit",
+            "pl": "Wył.",
+            "id": "Mati",
+            "ja": "オフ",
+            "ko": "꺼짐",
+            "tr": "Kapalı",
+            "vi": "Tắt",
+            "el": "Ανενεργό"
           },
           "set": {
             "config.yml:delete.backup": false

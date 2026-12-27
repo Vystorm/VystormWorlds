@@ -25,7 +25,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /** 1.21.0: the world page, the admin pages and the audit log as the screen and the files see them. */
 class WorldPageTest {
-    static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn");
+    static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el");
     private final WorldPage.Handlers handlers = mock(WorldPage.Handlers.class);
     private final AdminPages.Handlers admin = mock(AdminPages.Handlers.class);
     private static Lang lang;

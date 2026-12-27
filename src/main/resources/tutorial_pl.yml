@@ -1,0 +1,9 @@
+title: 'Światy'
+pages:
+  - title: 'Podróże między światami'
+    text: |
+      /worlds otwiera wybór światów. Wybierz świat, aby bezpiecznie się tam udać; /worlds spawn zabiera Cię do punktu odradzania Twojego świata.
+  - title: 'Ulubione i przybycie'
+    text: |
+      Dodawaj do zakładek światy, które często odwiedzasz, i wybierz, czy przybywasz do punktu odradzania, czy na swoją ostatnią pozycję.
+      Wpisz /worlds help, aby zobaczyć wszystkie komendy.

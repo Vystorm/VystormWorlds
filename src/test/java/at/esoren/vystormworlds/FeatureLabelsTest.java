@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
  * falls back to a key path such as "Teleport › Return to last position".
  */
 class FeatureLabelsTest {
-    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn");
+    private static final List<String> LANGUAGES = List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el");
     /** Core's housekeeping names that are never listed as features (ConfigEditorService.NOT_FEATURES). */
     private static final Set<String> NOT_FEATURES = Set.of("metrics", "debug", "verbose", "sound", "console-log", "placeholderapi", "update-check");
 

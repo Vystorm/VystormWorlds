@@ -1,0 +1,9 @@
+title: 'Thế giới'
+pages:
+  - title: 'Du hành giữa các thế giới'
+    text: |
+      /worlds mở bộ chọn thế giới. Chọn một thế giới để đến đó an toàn; /worlds spawn đưa bạn đến điểm hồi sinh của thế giới bạn đang ở.
+  - title: 'Yêu thích và nơi đến'
+    text: |
+      Đánh dấu các thế giới bạn hay ghé, rồi chọn đến điểm hồi sinh hay vị trí cuối của bạn.
+      Gõ /worlds help để xem mọi lệnh.

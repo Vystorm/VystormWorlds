@@ -43,7 +43,7 @@ class BackupInfoTest {
 
     @Test
     void backupLineExistsInAllSevenLanguagesWithTheSamePlaceholders() {
-        for (String lang : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn")) {
+        for (String lang : List.of("en", "de", "fr", "es", "it", "pt_br", "ru", "zh_cn", "nl", "pl", "id", "ja", "ko", "tr", "vi", "el")) {
             String line = YamlConfiguration.loadConfiguration(new File("src/main/resources/lang/" + lang + ".yml")).getString("info-backups", "");
             for (String placeholder : List.of("{regenerated}", "{deleted}", "{keep}", "{size}"))
                 assertTrue(line.contains(placeholder), lang + " info-backups lacks " + placeholder + ": " + line);
